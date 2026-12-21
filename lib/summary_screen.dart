@@ -6,6 +6,7 @@ import 'package:kosher_dart/kosher_dart.dart';
 import 'logic/calendar_days.dart';
 import 'logic/date_logic.dart';
 import 'logic/hebrew_clock.dart';
+import 'logic/hebrew_month.dart';
 import 'logic/hebrew_work_calendar.dart';
 import 'logic/measured_work.dart';
 import 'logic/production_calculator.dart';
@@ -60,6 +61,8 @@ class SummaryScreen extends StatefulWidget {
 class _SummaryScreenState extends State<SummaryScreen> {
   late List<Project> _projects;
   late List<WorkSession> _history;
+  Object? _datedHistoryInputs;
+  List<(int, WorkSession)> _datedHistory = const [];
   final DateTime _openedAt = DateTime.now();
   DateTime? _pickedDate;
   DateTime get _selectedDate =>
@@ -103,23 +106,33 @@ class _SummaryScreenState extends State<SummaryScreen> {
   }
 
   List<WorkSession> _getSessionsForDate(DateTime date) {
-    final weekStart = _period == _SummaryPeriod.week
-        ? WritingJournalLogic.weekStart(date)
-        : null;
-    return _history.where((session) {
-      if (session.backlogOnly || session.isDeleted) {
-        return false;
-      }
-      if (_period == _SummaryPeriod.month) {
-        return DateLogic.sessionIsInMonth(session, date, _dayStart);
-      }
-      if (weekStart != null) {
-        final filed = DateLogic.workingDateOf(session, _dayStart);
-        final offset = CalendarDays.between(weekStart, filed);
-        return offset >= 0 && offset < 7;
-      }
-      return DateLogic.sessionIsFiledOnDate(session, date, _dayStart);
-    }).toList();
+    final now = DateTime.now();
+    final inputs = (_history, _dayStart, now.timeZoneName, now.timeZoneOffset);
+    if (_datedHistoryInputs != inputs) {
+      // Keep the order from storage and reuse filed days across date changes.
+      final workingDate = DateLogic.workingDateLookup(_dayStart);
+      _datedHistory = [
+        for (final session in _history)
+          if (!session.backlogOnly && !session.isDeleted)
+            (
+              CalendarDays.dayNumber(workingDate(session)),
+              session,
+            ),
+      ];
+      _datedHistoryInputs = inputs;
+    }
+    final bounds = switch (_period) {
+      _SummaryPeriod.day => (first: date, days: 1),
+      _SummaryPeriod.week =>
+        (first: WritingJournalLogic.weekStart(date), days: 7),
+      _SummaryPeriod.month => hebrewMonthBounds(date),
+    };
+    final first = CalendarDays.dayNumber(bounds.first);
+    final end = first + bounds.days;
+    return [
+      for (final (filed, session) in _datedHistory)
+        if (filed >= first && filed < end) session,
+    ];
   }
 
   Map<String, List<WorkSession>> _groupSessionsByProject(
@@ -136,8 +149,13 @@ class _SummaryScreenState extends State<SummaryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final periodSessions = _getSessionsForDate(_selectedDate);
-    final groupedSessions = _groupSessionsByProject(periodSessions);
+    final projectGroups =
+        _groupSessionsByProject(_getSessionsForDate(_selectedDate))
+            .entries
+            .toList();
+    final projectsById = {
+      for (final project in _projects.reversed) project.id: project,
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -155,9 +173,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
         children: [
           _dateHeader(),
           Expanded(
-            child: periodSessions.isEmpty
+            child: projectGroups.isEmpty
                 ? _buildEmptyState()
-                : ListView(
+                : ListView.builder(
                     // The ruled entries carry their own padding so their rules
                     // reach both edges; the cards keep their inset.
                     padding: EdgeInsets.symmetric(
@@ -167,24 +185,24 @@ class _SummaryScreenState extends State<SummaryScreen> {
                     // Filtering the group out left a day that plainly had
                     // sittings showing an empty list and no explanation, so
                     // the group is shown and named instead.
-                    children: groupedSessions.entries.map((entry) {
-                      final project = _projects.firstWhere(
-                        (p) => p.id == entry.key,
-                        orElse: () => Project(
-                          id: entry.key,
-                          name: context.l10n.pick(
-                            he: 'פרויקט שנמחק',
-                            en: 'Deleted project',
-                          ),
-                          type: ProjectType.sefer,
-                          price: 0,
-                          expenses: 0,
-                          targetDaily: 0,
-                          targetMonthly: 0,
-                        ),
-                      );
+                    itemCount: projectGroups.length,
+                    itemBuilder: (context, index) {
+                      final entry = projectGroups[index];
+                      final project = projectsById[entry.key] ??
+                          Project(
+                            id: entry.key,
+                            name: context.l10n.pick(
+                              he: 'פרויקט שנמחק',
+                              en: 'Deleted project',
+                            ),
+                            type: ProjectType.sefer,
+                            price: 0,
+                            expenses: 0,
+                            targetDaily: 0,
+                            targetMonthly: 0,
+                          );
                       return _buildProjectSummaryCard(project, entry.value);
-                    }).toList(),
+                    },
                   ),
           ),
           _buildBottomButtons(),

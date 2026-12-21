@@ -38,6 +38,15 @@ void main() {
     expect(shiftHebrewMonth(hebrew(5786, 1), -1), hebrew(5786, 12));
   });
 
+  test('summary bounds cover every day in each Adar separately', () {
+    final first = hebrewMonthBounds(hebrew(5787, 12, 30));
+    final second = hebrewMonthBounds(hebrew(5787, 13, 29));
+    expect(first, (first: hebrew(5787, 12), days: 30));
+    expect(second, (first: hebrew(5787, 13), days: 29));
+    expect(CalendarDays.addDays(first.first, first.days), second.first);
+    expect(CalendarDays.addDays(second.first, second.days), hebrew(5787, 1));
+  });
+
   test('the year changes between Elul and Tishrei', () {
     expect(shiftHebrewMonth(hebrew(5786, 6, 29), 1), hebrew(5787, 7));
     expect(shiftHebrewMonth(hebrew(5787, 7), -1), hebrew(5786, 6));

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sofer_vmone/home/cards_smart_body.dart';
+import 'package:sofer_vmone/home/home_screen_display.dart';
 import 'package:sofer_vmone/home/ruled_home_body.dart';
 import 'package:sofer_vmone/home_screen.dart';
 import 'package:sofer_vmone/logic/home_additions.dart';
@@ -25,6 +26,8 @@ void main() {
     test('every addition is opt-in', () {
       const value = HomeAdditionsSettings.defaults;
       expect(value.celebrateDailyGoal, isFalse);
+      expect(value.keepScreenOn, isFalse);
+      expect(HomeAdditionsSettings.fromJson({}).keepScreenOn, isFalse);
       expect(value.finishWritingCompletesLine, isFalse);
       expect(value.lineTargetEnabled, isFalse);
       expect(value.metronomeEnabled, isFalse);
@@ -66,6 +69,7 @@ void main() {
 
       const chosen = HomeAdditionsSettings(
         celebrateDailyGoal: true,
+        keepScreenOn: true,
         finishWritingCompletesLine: true,
         lineTargetEnabled: true,
         lineTargetSeconds: 210,
@@ -85,6 +89,58 @@ void main() {
       expect((await storage.getHomeAdditions()).toJson(),
           HomeAdditionsSettings.defaults.toJson());
     });
+  });
+
+  testWidgets('screen is kept on only while the enabled home route is current',
+      (tester) async {
+    const channel = MethodChannel('sofer_vmone/screen');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final requests = <bool>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'setKeepScreenOn');
+      requests.add(call.arguments as bool);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final navigator = GlobalKey<NavigatorState>();
+    final enabled = ValueNotifier(false);
+    addTearDown(enabled.dispose);
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: navigator,
+      home: ValueListenableBuilder(
+        valueListenable: enabled,
+        builder: (_, value, __) => HomeScreenDisplay(
+          keepScreenOn: value,
+          child: const Scaffold(),
+        ),
+      ),
+    ));
+    expect(requests, isEmpty);
+
+    enabled.value = true;
+    await tester.pump();
+    expect(requests, [true]);
+
+    navigator.currentState!.push<void>(
+      MaterialPageRoute(builder: (_) => const Scaffold()),
+    );
+    await tester.pumpAndSettle();
+    expect(requests, [true, false]);
+
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(requests, [true, false, true]);
+
+    enabled.value = false;
+    await tester.pump();
+    expect(requests, [true, false, true, false]);
+
+    enabled.value = true;
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(requests, [true, false, true, false, true, false]);
   });
 
   group('target arithmetic', () {

@@ -95,8 +95,9 @@ class CompletionEstimator {
     // of midnight are one day and not two — which would halve the pace of
     // anyone who writes late.
     final daysWritten = <DateTime>{};
+    final workingDate = DateLogic.workingDateLookup(dayStart);
     for (final s in sessions) {
-      final filed = DateLogic.workingDateOf(s, dayStart);
+      final filed = workingDate(s);
       daysWritten.add(DateTime(filed.year, filed.month, filed.day));
     }
     if (daysWritten.isEmpty) return null;

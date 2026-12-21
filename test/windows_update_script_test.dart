@@ -154,4 +154,63 @@ void main() {
     }
     expect(await reopened.exists(), isTrue);
   });
+
+  test('an update leaves everything in place while another window is open',
+      () async {
+    if (!Platform.isWindows) return;
+    final root = await Directory.systemTemp.createTemp('sofer-locked-test-');
+    final target = await Directory('${root.path}\\target').create();
+    final working = await Directory('${root.path}\\working').create();
+    final source = await Directory('${working.path}\\source').create();
+    const name = 'other-window.exe';
+    // Any long-running program stands in for the second window.
+    await File('${Platform.environment['SystemRoot']}\\System32\\PING.EXE')
+        .copy('${target.path}\\$name');
+    await File('${target.path}\\asset.txt').writeAsString('old');
+    await File('${source.path}\\$name').writeAsString('new');
+    await File('${source.path}\\asset.txt').writeAsString('new');
+    final other = await Process.start(
+        '${target.path}\\$name', ['-n', '60', '127.0.0.1']);
+    addTearDown(() async {
+      other.kill();
+      await other.exitCode;
+      // Windows lets go of a finished program's file a moment later.
+      for (var attempt = 0; attempt < 20; attempt++) {
+        try {
+          await root.delete(recursive: true);
+          return;
+        } on FileSystemException {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+        }
+      }
+    });
+
+    final script = buildWindowsUpdateScript(
+      sourceDirectory: source.path,
+      targetDirectory: target.path,
+      backupDirectory: '${working.path}\\backup',
+      workingDirectory: working.path,
+      acknowledgementPath: '${working.path}\\ready',
+      errorLogPath: '${working.path}\\error.txt',
+      executableName: name,
+      currentProcessId: 2147483000,
+      otherWindowsTimeoutSeconds: 1,
+    );
+    final scriptFile = File('${working.path}\\apply.ps1');
+    await scriptFile
+        .writeAsBytes(<int>[0xef, 0xbb, 0xbf, ...utf8.encode(script)]);
+    final result = await Process.run('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      scriptFile.path,
+    ]);
+    expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
+    expect(await File('${working.path}\\error.txt').readAsString(),
+        contains('still open'));
+    expect(await File('${target.path}\\asset.txt').readAsString(), 'old');
+    expect(await File('${target.path}\\$name').length(), greaterThan(100));
+  });
 }

@@ -17,8 +17,22 @@ const _files = {
 const _sampleRate = 16000;
 Future<SendPort>? _worker;
 
+/// Loads the model ahead of the first phrase. A failed load is forgotten, so
+/// the next call tries again instead of failing until the app restarts.
+Future<void> prepareVoiceModel() => _ensureWorker();
+
+Future<SendPort> _ensureWorker() async {
+  final pending = _worker ??= _startWorker();
+  try {
+    return await pending;
+  } catch (_) {
+    if (identical(_worker, pending)) _worker = null;
+    rethrow;
+  }
+}
+
 Future<String> transcribeVoiceCommand(Int16List pcm) async {
-  final worker = await (_worker ??= _startWorker());
+  final worker = await _ensureWorker();
   final result = ReceivePort();
   try {
     worker.send((pcm, result.sendPort));
@@ -67,7 +81,9 @@ Future<SendPort> _startWorker() async {
       debugName: 'Hebrew voice model',
     );
     try {
-      final result = await ready.first.timeout(const Duration(seconds: 8));
+      // Loading starts with the listener now, not with a phrase, so a slow
+      // phone can take its time without losing a command.
+      final result = await ready.first.timeout(const Duration(seconds: 30));
       if (result is! SendPort) throw StateError('Hebrew model failed: $result');
       return result;
     } catch (_) {

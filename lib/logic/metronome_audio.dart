@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'browser_io_stub.dart'
     if (dart.library.js_interop) 'browser_io_web.dart';
+import 'voice_cues.dart';
 
 /// A short offline click with a real, feature-specific volume control.
 class MetronomeAudio {
@@ -66,6 +67,25 @@ class MetronomeAudio {
       return false;
     } finally {
       _alertPlaying = false;
+    }
+  }
+
+  /// The answer to a voice command. Falls back to the alert where the
+  /// platform cannot play the generated sound, so an answer is never silent.
+  Future<bool> cue(VoiceCue cue) async {
+    final wav = buildVoiceCueWav(cue);
+    _alertUntil =
+        DateTime.now().add(cue.length + const Duration(milliseconds: 80));
+    try {
+      if (kIsWeb) {
+        await playBrowserSound(
+            Uri.dataFromBytes(wav, mimeType: 'audio/wav').toString(), 1);
+        return true;
+      }
+      await _channel.invokeMethod<void>('cue', {'wav': wav});
+      return true;
+    } catch (_) {
+      return alert();
     }
   }
 

@@ -11,6 +11,7 @@ class HomeAdditionsSettings {
 
   final bool writingConditionsEnabled;
   final bool readingCorrectionEnabled;
+  final bool keepScreenOn;
   final bool celebrateDailyGoal;
 
   /// In smart mode, stopping the sitting also confirms the displayed line.
@@ -39,6 +40,7 @@ class HomeAdditionsSettings {
   const HomeAdditionsSettings({
     this.writingConditionsEnabled = false,
     this.readingCorrectionEnabled = false,
+    this.keepScreenOn = false,
     this.celebrateDailyGoal = false,
     this.finishWritingCompletesLine = false,
     this.lineTargetEnabled = false,
@@ -71,6 +73,7 @@ class HomeAdditionsSettings {
   HomeAdditionsSettings copyWith({
     bool? writingConditionsEnabled,
     bool? readingCorrectionEnabled,
+    bool? keepScreenOn,
     bool? celebrateDailyGoal,
     bool? finishWritingCompletesLine,
     bool? lineTargetEnabled,
@@ -89,6 +92,7 @@ class HomeAdditionsSettings {
             writingConditionsEnabled ?? this.writingConditionsEnabled,
         readingCorrectionEnabled:
             readingCorrectionEnabled ?? this.readingCorrectionEnabled,
+        keepScreenOn: keepScreenOn ?? this.keepScreenOn,
         celebrateDailyGoal: celebrateDailyGoal ?? this.celebrateDailyGoal,
         finishWritingCompletesLine:
             finishWritingCompletesLine ?? this.finishWritingCompletesLine,
@@ -113,6 +117,7 @@ class HomeAdditionsSettings {
   Map<String, dynamic> toJson() => {
         'writingConditionsEnabled': writingConditionsEnabled,
         'readingCorrectionEnabled': readingCorrectionEnabled,
+        'keepScreenOn': keepScreenOn,
         'celebrateDailyGoal': celebrateDailyGoal,
         'finishWritingCompletesLine': finishWritingCompletesLine,
         'lineTargetEnabled': lineTargetEnabled,
@@ -135,6 +140,7 @@ class HomeAdditionsSettings {
     return HomeAdditionsSettings(
       writingConditionsEnabled: flag('writingConditionsEnabled'),
       readingCorrectionEnabled: flag('readingCorrectionEnabled'),
+      keepScreenOn: flag('keepScreenOn'),
       celebrateDailyGoal: flag('celebrateDailyGoal'),
       finishWritingCompletesLine: flag('finishWritingCompletesLine'),
       lineTargetEnabled: flag('lineTargetEnabled'),

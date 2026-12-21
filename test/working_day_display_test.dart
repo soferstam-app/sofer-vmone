@@ -133,6 +133,27 @@ void main() {
     expect(snapshot(tester, AppTheme.klaf).todayOutput, '0 שורות');
   });
 
+  testWidgets('home recalculates output after a history reload',
+      (tester) async {
+    final now = today.add(const Duration(hours: 10));
+    final first = record(now, DayStart.midnight);
+    await openHome(
+        tester, AppTheme.klaf, () => now, DayStart.midnight, [first]);
+    expect(snapshot(tester, AppTheme.klaf).todayOutput, '31 שורות');
+
+    await tester.tap(find.text('הגדרות').last);
+    await tester.pumpAndSettle();
+    await StorageService().saveHistory([
+      first,
+      record(now.add(const Duration(hours: 1)), DayStart.midnight,
+          id: 'second'),
+    ]);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(snapshot(tester, AppTheme.klaf).todayOutput, '62 שורות');
+  });
+
   for (final boundary in [DayBoundary.sunset, DayBoundary.nightfall]) {
     testWidgets('home switches to the new working date at $boundary',
         (tester) async {
@@ -166,6 +187,31 @@ void main() {
         WritingJournalLogic.sessionsOnDay(all, yesterday, twoAm), [old, early]);
     expect(DateLogic.sessionIsOnDay(early, today, twoAm), isTrue);
     expect(DateLogic.sessionIsFiledOnDate(early, today, twoAm), isFalse);
+  });
+
+  test('bulk date lookup distinguishes sunset, nightfall and the frozen day',
+      () {
+    const sunsetRule = DayStart(boundary: DayBoundary.sunset);
+    const nightfallRule = DayStart(boundary: DayBoundary.nightfall);
+    final sunset = HebrewClock.boundaryOn(yesterday, sunsetRule)!.toLocal();
+    final between = sunset.add(const Duration(minutes: 1));
+    final first = record(between, sunsetRule);
+    final second = record(between, nightfallRule, id: 'second');
+    final legacy = WorkSession(
+      id: 'legacy',
+      projectId: project.id,
+      startTime: between,
+      endTime: between.add(const Duration(minutes: 5)),
+      amount: 1,
+      startLine: 1,
+      endLine: 1,
+      description: '',
+      isManual: true,
+      workingDateAtEntry: yesterday,
+    );
+    final lookup = DateLogic.workingDateLookup(sunsetRule);
+    expect([lookup(first), lookup(second), lookup(legacy), lookup(first)],
+        [today, yesterday, yesterday, today]);
   });
 
   testWidgets('summary opens on the working date and shows that day’s rows',

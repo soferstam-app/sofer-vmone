@@ -45,7 +45,7 @@ namespace record_windows
 		std::map<std::string, double> GetAmplitude();
 		std::wstring GetRecordingPath();
 		HRESULT isEncoderSupported(std::string encoderName, bool* supported);
-
+		
 		// IUnknown methods
 		STDMETHODIMP QueryInterface(REFIID iid, void** ppv);
 		STDMETHODIMP_(ULONG) AddRef();

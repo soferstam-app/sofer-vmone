@@ -44,7 +44,7 @@ void main() {
       expect(
           File('android/app/src/main/res/xml/update_file_paths.xml')
               .readAsStringSync(),
-          contains('<cache-path'));
+          contains('<cache-path name="verified_updates" path="sofer-updates/"'));
     });
 
     test('still declares what the timer and the reminder need', () {

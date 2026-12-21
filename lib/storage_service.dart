@@ -29,7 +29,19 @@ abstract class KeyValueStore {
   Future<void> remove(String key);
 }
 
-class _DiskStore implements KeyValueStore {
+/// A store that can persist several keys atomically (the per-scribe SQLite
+/// database in Scribe Room mode). Plain preference stores keep their existing
+/// journaled best-effort behaviour.
+abstract interface class TransactionalKeyValueStore {
+  Future<void> transaction(Future<void> Function(KeyValueStore) write);
+}
+
+/// A store that can expose every stored preference for emergency recovery.
+abstract interface class SnapshotKeyValueStore {
+  Map<String, Object?> snapshot();
+}
+
+class _DiskStore implements KeyValueStore, SnapshotKeyValueStore {
   final SharedPreferences _prefs;
   const _DiskStore(this._prefs);
 
@@ -66,6 +78,11 @@ class _DiskStore implements KeyValueStore {
       _write(key, () => _prefs.setInt(key, value));
   @override
   Future<void> remove(String key) => _write(key, () => _prefs.remove(key));
+
+  @override
+  Map<String, Object?> snapshot() => {
+        for (final key in _prefs.getKeys()) key: _prefs.get(key),
+      };
 }
 
 /// In-memory preferences for demos and for staging an account write.
@@ -152,11 +169,25 @@ class StorageService {
   /// set nothing in the app opens the preferences file at all.
   static MemoryStore? demoStore;
   static MemoryStore? browserAccountStore;
+
+  /// The open scribe profile in Scribe Room mode, installed once at startup.
+  /// In ordinary single-scribe mode this stays null and SharedPreferences is
+  /// used exactly as before.
+  static KeyValueStore? activeProfileStore;
+
+  /// ASCII-safe profile id used to keep automatic backups separate.
+  static String? activeProfileBackupSuffix;
+
   static MemoryStore? get _memoryStore => browserAccountStore ?? demoStore;
 
   static Future<void> _transaction(
-          KeyValueStore store, Future<void> Function(KeyValueStore) write) =>
-      store is MemoryStore ? store.transaction(write) : write(store);
+      KeyValueStore store, Future<void> Function(KeyValueStore) write) {
+    if (store is MemoryStore) return store.transaction(write);
+    if (store is TransactionalKeyValueStore) {
+      return (store as TransactionalKeyValueStore).transaction(write);
+    }
+    return write(store);
+  }
 
   /// Installed by the application root.  Tests and demo builds leave it
   /// unset, so storage remains independent of the filesystem.
@@ -178,7 +209,9 @@ class StorageService {
 
   static Future<KeyValueStore> _open({bool observed = true}) async {
     final demo = _memoryStore;
-    final store = demo ?? _DiskStore(await SharedPreferences.getInstance());
+    final store = demo ??
+        activeProfileStore ??
+        _DiskStore(await SharedPreferences.getInstance());
     while (observed && _workBarrier != null) {
       await _workBarrier!.future;
     }
@@ -250,8 +283,9 @@ class StorageService {
   /// read safely before the recovery screen without opening the work lists.
   Future<String?> recoveryLanguageCode() async {
     try {
-      final store =
-          _memoryStore ?? _DiskStore(await SharedPreferences.getInstance());
+      final store = _memoryStore ??
+          activeProfileStore ??
+          _DiskStore(await SharedPreferences.getInstance());
       final code = store.getString(_keyAppLanguage);
       return code == 'he' || code == 'en' ? code : null;
     } catch (_) {
@@ -263,13 +297,18 @@ class StorageService {
   /// contains the damaged journal, original stored strings and local settings.
   Future<Map<String, dynamic>> exportRecoveryData() async {
     if (_workBarrier != null) await _workBarrier!.future;
-    final demo = _memoryStore;
+    final store = _memoryStore ??
+        activeProfileStore ??
+        _DiskStore(await SharedPreferences.getInstance());
     final Map<String, Object?> values;
-    if (demo != null) {
-      values = demo.snapshot;
+    if (store is MemoryStore) {
+      values = store.snapshot;
+    } else if (store is SnapshotKeyValueStore) {
+      values = (store as SnapshotKeyValueStore).snapshot();
+    } else if (store is _ObservedStore) {
+      values = {};
     } else {
-      final prefs = await SharedPreferences.getInstance();
-      values = {for (final key in prefs.getKeys()) key: prefs.get(key)};
+      values = {};
     }
     return {
       'kind': 'sofer-vmone-recovery',
@@ -293,8 +332,9 @@ class StorageService {
         // nesting them inside each new copy after a failed recovery attempt.
         (archive['preferences'] as Map).removeWhere((key, _) =>
             key is String && key.startsWith('work_recovery_archive_'));
-        final store =
-            _memoryStore ?? _DiskStore(await SharedPreferences.getInstance());
+        final store = _memoryStore ??
+            activeProfileStore ??
+            _DiskStore(await SharedPreferences.getInstance());
         final barrier = Completer<void>();
         _workBarrier = barrier;
         try {

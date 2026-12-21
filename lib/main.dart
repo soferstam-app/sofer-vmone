@@ -16,6 +16,7 @@ import 'logic/demo_data.dart';
 import 'logic/diagnostic_report.dart';
 import 'logic/onboarding.dart';
 import 'logic/window_sizing.dart';
+import 'room/scribe_room_runtime.dart';
 import 'l10n/app_localizations.dart';
 import 'l10n/yiddish_material.dart';
 import 'l10n/language_choice_screen.dart';
@@ -103,7 +104,7 @@ class _WindowSizeMemory extends WindowListener {
   }
 }
 
-void main(List<String> _) async {
+void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await Diagnostics.initialize();
 
@@ -124,6 +125,18 @@ void main(List<String> _) async {
   // reaching the writer's own data.
   if (DemoData.enabled) await DemoData.install();
 
+  if (Platform.isWindows) {
+    try {
+      await ScribeRoomRuntime.boot(args);
+    } catch (error) {
+      _runStartupError(error);
+      return;
+    }
+    if (ScribeRoomRuntime.shouldExit) {
+      exit(0);
+    }
+  }
+
   registerFontLicences();
   await NotificationService().init();
 
@@ -136,27 +149,72 @@ void main(List<String> _) async {
 
   if (Platform.isWindows) {
     await windowManager.ensureInitialized();
+    final roomSession = ScribeRoomRuntime.session;
+    final roomTile = roomSession?.tile;
+    final startupSize = roomTile?.size ?? await _startupWindowSize();
+    final minimumSize = roomTile == null
+        ? WindowSizing.minimum
+        : Size(
+            WindowSizing.minimum.width < roomTile.width
+                ? WindowSizing.minimum.width
+                : roomTile.width,
+            WindowSizing.minimum.height < roomTile.height
+                ? WindowSizing.minimum.height
+                : roomTile.height,
+          );
     await windowManager.waitUntilReadyToShow(
       WindowOptions(
         // The size he left it at, cut down to whatever screen he is on now.
-        size: await _startupWindowSize(),
+        // In Scribe Room mode each profile receives its own tile rectangle.
+        size: startupSize,
         // Below this the layouts stop being usable: the ruled themes drop to
         // one column at 620 and below about 400 the figures and the buttons
         // start colliding. There was no floor at all, so the window could be
         // dragged down to a sliver and the app simply broke.
-        minimumSize: WindowSizing.minimum,
-        center: true,
+        minimumSize: minimumSize,
+        center: roomTile == null,
         titleBarStyle: TitleBarStyle.normal,
       ),
       () async {
+        if (roomTile != null) {
+          await windowManager.setBounds(roomTile);
+        }
+        if (roomSession != null) {
+          await windowManager.setTitle(
+              'סופר ומונה — ${roomSession.profile.name}');
+        }
         await windowManager.show();
         await windowManager.focus();
       },
     );
-    windowManager.addListener(_WindowSizeMemory());
+    if (roomSession == null) {
+      windowManager.addListener(_WindowSizeMemory());
+    }
   }
 
   await _loadAndRunApp(updateReadyPath, updateErrorPath);
+  if (ScribeRoomRuntime.isPrimary) {
+    unawaited(ScribeRoomRuntime.launchAutoProfiles());
+  }
+}
+
+void _runStartupError(Object error) {
+  runApp(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            'לא ניתן לפתוח את חדר הסופרים.\n$error\n\nהנתונים הקיימים לא נמחקו.',
+            textDirection: TextDirection.rtl,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18, height: 1.6),
+          ),
+        ),
+      ),
+    ),
+  ));
 }
 
 /// Starts the shared app without desktop/mobile process integration.

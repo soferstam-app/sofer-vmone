@@ -11,6 +11,7 @@ import 'entry/entry_sheet.dart';
 import 'entry/entry_draft.dart';
 import 'format.dart';
 import 'logic/break_timing.dart';
+import 'logic/calendar_days.dart';
 import 'logic/date_logic.dart';
 import 'logic/hebrew_clock.dart';
 import 'logic/keyboard_shortcuts.dart';
@@ -38,9 +39,15 @@ import 'features_screen.dart';
 import 'help/help_screen.dart';
 import 'writing_journal_screen.dart';
 import 'notification_service.dart';
+import 'room/scribe_room_banner.dart';
+import 'room/scribe_room_runtime.dart';
 import 'hebrew_utils.dart';
 import 'home/ruled_home_body.dart';
+import 'home/home_screen_display.dart';
 import 'home/voice_command_listener.dart';
+import 'home/voice_feedback.dart';
+import 'logic/voice_cues.dart';
+import 'settings/voice_commands_screen.dart';
 import 'logic/voice_commands.dart';
 import 'logic/voice_microphone.dart';
 import 'home/mezuza_position_sheet.dart';
@@ -68,9 +75,13 @@ class SoferHome extends StatefulWidget {
     this.windowsFloatingMode,
     this.openProjectsOnStart = false,
     this.workingDayClock = DateTime.now,
+    this.voiceMicrophone,
   });
 
   final DateTime Function() workingDayClock;
+
+  /// Replaces the device microphone in tests of voice commands.
+  final VoiceMicrophone? voiceMicrophone;
 
   final ValueNotifier<bool>? windowsFloatingMode;
 
@@ -107,8 +118,25 @@ class _SoferHomeState extends State<SoferHome>
 
   HomeAdditionsSettings _homeAdditions = HomeAdditionsSettings.defaults;
   VoiceCommandProfile _voiceProfile = VoiceCommandProfile.empty;
+  String? _voiceInputDeviceId;
   final _voiceRepeatGuard = VoiceCommandRepeatGuard();
   final _voiceClock = Stopwatch();
+  final _voiceStatus = ValueNotifier(VoiceListenStatus.off);
+  VoiceLog? _voiceLog;
+  ({String text, VoiceAnswerTone tone})? _voiceAnswer;
+  Timer? _voiceAnswerTimer;
+  bool _voiceHeardFromModel = false;
+
+  /// The last voice action, and how to take it back. "בטל פעולה" works for a
+  /// minute, and only while nothing else has changed the sitting since.
+  ({
+    VoiceCommand command,
+    String projectId,
+    Future<bool> Function() restore,
+    Object after,
+    Duration at,
+  })? _voiceUndo;
+  static const _voiceUndoWindow = Duration(minutes: 1);
   WritingJournalSettings _journalSettings = WritingJournalSettings.defaults;
   bool _journalHomeTemporarilyHidden = false;
   final MetronomeAudio _metronomeAudio = MetronomeAudio();
@@ -175,14 +203,25 @@ class _SoferHomeState extends State<SoferHome>
   /// Needed for the completion estimate the ruled home screen shows.
   WorkCalendarRules _workRules = WorkCalendarRules.standard;
 
+  Object? _homeHistoryInputs;
+  late ({int records, num lines, double? rate, CompletionEstimate? estimate})
+      _homeHistory;
+  (List<WorkSession>, Project, int, int)? _carriedLineInputs;
+  Duration _carriedLineTime = Duration.zero;
+
   Duration get _carriedCurrentLineTime {
     final project = _selectedProject;
     if (!_isSmartWorkflow || project == null) return Duration.zero;
-    return PartialLineRecording.carriedTime(
-      history,
-      project,
-      SmartPosition(_smartCurrentPage, _smartCurrentLine),
-    );
+    final inputs = (history, project, _smartCurrentPage, _smartCurrentLine);
+    if (_carriedLineInputs != inputs) {
+      _carriedLineTime = PartialLineRecording.carriedTime(
+        history,
+        project,
+        SmartPosition(_smartCurrentPage, _smartCurrentLine),
+      );
+      _carriedLineInputs = inputs;
+    }
+    return _carriedLineTime;
   }
 
   Duration get _currentLineElapsed =>
@@ -266,12 +305,6 @@ class _SoferHomeState extends State<SoferHome>
     }
   }
 
-  int _recordsOnDate(DateTime date) => history
-      .where((s) =>
-          !s.isDeleted &&
-          DateLogic.sessionIsFiledOnDate(s, date, _dayStart))
-      .length;
-
   /// Freezes onto each session the day-boundary rule it is being filed under.
   ///
   /// Every path that records work goes through here. The rule is settled once,
@@ -302,6 +335,8 @@ class _SoferHomeState extends State<SoferHome>
     _metronomeTimer?.cancel();
     _metronomeAudio.dispose();
     _celebrationTimer?.cancel();
+    _voiceAnswerTimer?.cancel();
+    _voiceStatus.dispose();
     _workingDayRefresh.cancel();
     _keyboardFocus.dispose();
     _clock.dispose();
@@ -472,6 +507,68 @@ class _SoferHomeState extends State<SoferHome>
     await _setWorkflowMode(next);
   }
 
+  void _refreshHomeHistory(Project? project, DateTime today, DateTime now) {
+    final countRecords = !_isSmartWorkflow && SoferTokens.of(context).isCards;
+    final forecastDate = CalendarDays.midnight(now);
+    // Record edits and writes replace the history list. Only the live clocks
+    // change on most rebuilds, so historical work and forecasts can be reused.
+    final inputs = (
+      history,
+      project,
+      _dayStart,
+      _workRules,
+      today,
+      forecastDate,
+      countRecords,
+      now.timeZoneName,
+      now.timeZoneOffset,
+    );
+    if (_homeHistoryInputs == inputs) return;
+
+    var records = 0;
+    final todaySessions = <WorkSession>[];
+    final workingDate = DateLogic.workingDateLookup(_dayStart);
+    final day = CalendarDays.dayNumber(today);
+    for (final session in history) {
+      if (session.isDeleted) continue;
+      final countsForProject =
+          session.projectId == project?.id && !session.backlogOnly;
+      if ((!countRecords && !countsForProject) ||
+          CalendarDays.dayNumber(workingDate(session)) != day) {
+        continue;
+      }
+      records++;
+      if (countsForProject) todaySessions.add(session);
+    }
+
+    final lines = switch (project?.type) {
+      ProjectType.sefer || ProjectType.megillah =>
+        ProductionCalculator.seferLinesTotal(todaySessions),
+      ProjectType.mezuza =>
+        ProductionCalculator.mezuzaLinesTotal(todaySessions),
+      ProjectType.tefillin =>
+        ProductionCalculator.tefillinSeferLinesTotal(todaySessions),
+      null => 0,
+    };
+    double? rate;
+    CompletionEstimate? estimate;
+    if (project != null) {
+      // Both halves of the hourly rate come from timed work only.
+      final measured = MeasuredWork.only(todaySessions);
+      rate = ProfitCalculator.profitPerHour(
+          project, measured, MeasuredWork.time(measured));
+      estimate = CompletionEstimator.estimate(
+        project: project,
+        history: history,
+        rules: _workRules,
+        from: forecastDate,
+      );
+    }
+    _homeHistory =
+        (records: records, lines: lines, rate: rate, estimate: estimate);
+    _homeHistoryInputs = inputs;
+  }
+
   /// Gathers what the ruled home screen shows.
   ///
   /// Built here because the figures come from the same sources the rest of the
@@ -482,6 +579,7 @@ class _SoferHomeState extends State<SoferHome>
     final project =
         selected?.isClosed == true && !_clock.isActive ? null : selected;
     final now = DateTime.now();
+    _refreshHomeHistory(project, today, now);
 
     var todayOutput = "—";
     String? hourlyRate;
@@ -491,24 +589,15 @@ class _SoferHomeState extends State<SoferHome>
     String? completionDetail;
 
     if (project != null) {
-      final todaySessions = history
-          .where((s) =>
-              s.projectId == project.id &&
-              !s.isDeleted &&
-              !s.backlogOnly &&
-              DateLogic.sessionIsFiledOnDate(s, today, _dayStart))
-          .toList();
-
+      final lines = _homeHistory.lines;
       switch (project.type) {
         case ProjectType.sefer:
         case ProjectType.megillah:
-          final lines = ProductionCalculator.seferLinesTotal(todaySessions);
           todayOutput = context.l10n.pick(
             he: "$lines שורות",
             en: "$lines lines",
           );
         case ProjectType.mezuza:
-          final lines = ProductionCalculator.mezuzaLinesTotal(todaySessions);
           todayOutput = context.l10n.pick(
             he: "${(lines / ProductionCalculator.linesPerMezuza).toStringAsFixed(1)} מזוזות",
             en: "${(lines / ProductionCalculator.linesPerMezuza).toStringAsFixed(1)} Mezuzot",
@@ -516,26 +605,16 @@ class _SoferHomeState extends State<SoferHome>
         case ProjectType.tefillin:
           // In sefer lines, so a day on tefillin can be held against a day on
           // anything else. A count of parshiyot could not be.
-          final lines =
-              ProductionCalculator.tefillinSeferLinesTotal(todaySessions);
           todayOutput = context.l10n.pick(
             he: "מקביל ל־${lines.toStringAsFixed(0)} שורות של ס״ת",
             en: "Equivalent to ${lines.toStringAsFixed(0)} Sefer Torah lines",
           );
       }
 
-      // Today's pay per hour is a rate: both halves from the sittings that
-      // were actually timed, not from every record filed under today.
-      final measuredToday = MeasuredWork.only(todaySessions);
-      final rate = ProfitCalculator.profitPerHour(
-          project, measuredToday, MeasuredWork.time(measuredToday));
+      final rate = _homeHistory.rate;
       if (rate != null) hourlyRate = formatMoney(rate, project.currency);
 
-      final estimate = CompletionEstimator.estimate(
-        project: project,
-        history: history,
-        rules: _workRules,
-      );
+      final estimate = _homeHistory.estimate;
       if (estimate != null) {
         progress = MegillahFormat.displayedProgress(project, estimate.progress);
         final unit = switch (project.type) {
@@ -889,7 +968,16 @@ class _SoferHomeState extends State<SoferHome>
     return AppBar(
       title: Text(context.l10n.appName),
       centerTitle: t.isCards,
+      bottom: ScribeRoomRuntime.isRoomMode
+          ? const ScribeRoomProfileBanner()
+          : null,
       actions: [
+        if (_voiceProfile.enabled)
+          VoiceStatusButton(
+            status: _voiceStatus,
+            compact: compact,
+            onPressed: _openVoiceSettings,
+          ),
         if (_journalSettings.useAsHome && _journalHomeTemporarilyHidden)
           IconButton(
             icon: const Icon(Icons.table_chart_outlined),
@@ -3632,11 +3720,30 @@ class _SoferHomeState extends State<SoferHome>
     await _loadVoiceProfile();
   }
 
+  Future<void> _openVoiceSettings() async {
+    // Hand the microphone to the settings screen, as the settings route does.
+    setState(() => _voiceProfile = VoiceCommandProfile.empty);
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const VoiceCommandsScreen()),
+    );
+    await _loadVoiceProfile();
+  }
+
   Future<void> _loadVoiceProfile() async {
-    if (!VoiceMicrophone.supported) return;
+    // Every scribe's window would hear the same voice, so a Scribe Room has no
+    // voice commands. The recorded examples stay for when the room is off.
+    if (!VoiceMicrophone.supported || ScribeRoomRuntime.isRoomMode) return;
     try {
-      final profile = await VoiceProfileStore().load();
-      if (mounted && profile.enabled) setState(() => _voiceProfile = profile);
+      final store = VoiceProfileStore();
+      final profile = await store.load();
+      final input =
+          PlatformSupport.isWindows ? await store.loadInputDevice() : null;
+      if (!mounted) return;
+      setState(() {
+        _voiceProfile = profile;
+        _voiceInputDeviceId = input;
+      });
     } catch (_) {
       // The timer and its buttons still work without the optional profile.
     }
@@ -3870,19 +3977,54 @@ class _SoferHomeState extends State<SoferHome>
           ? _voiceTimerMode
           : null,
       projectId: _selectedProject?.id,
+      inputDeviceId: _voiceInputDeviceId,
+      microphone: widget.voiceMicrophone,
+      status: _voiceStatus,
       onCommand: _runVoiceCommand,
-      onMicrophoneError: () => showAppError(
+      onHeard: (_, {required fromModel}) => _voiceHeardFromModel = fromModel,
+      onNearMiss: _voiceNearMiss,
+      onMicrophoneRecovered: () {
+        _logVoice(VoiceLogEntry.microphoneBack);
+        if (mounted) {
+          showAppNote(
+            context,
+            context.l10n.pick(
+              he: 'המיקרופון חזר לפעול. הפקודות הקוליות פעילות.',
+              en: 'The microphone is working again. Voice commands are on.',
+              yi: 'דער מיקראָפֿאָן אַרבעט ווידער. די קול־באַפֿעלן זענען אָן.',
+            ),
+          );
+        }
+      },
+      onMicrophoneError: () {
+        _logVoice(VoiceLogEntry.microphoneFailed);
+        showAppError(
         context,
-        context.l10n.pick(
-          he: 'המיקרופון לפקודות קוליות אינו זמין.',
-          en: 'The microphone for voice commands is unavailable.',
-        ),
-      ),
+        PlatformSupport.isWindows
+            ? context.l10n.pick(
+                he: 'המיקרופון לפקודות קוליות אינו זמין. בדקו את החיבור או בחרו מיקרופון אחר בהגדרות הפקודות.',
+                en: 'The microphone for voice commands is unavailable. Check its connection or choose another microphone in voice command settings.',
+                yi: 'דער מיקראָפֿאָן פֿאַר קול־באַפֿעלן איז נישט בנימצא. קאָנטראָלירט די פֿאַרבינדונג אָדער קלײַבט אַן אַנדער מיקראָפֿאָן אין די אײַנשטעלונגען פֿון קול־באַפֿעלן.',
+              )
+            : context.l10n.pick(
+                he: 'המיקרופון לפקודות קוליות אינו זמין. התוכנה תנסה לחבר אותו שוב.',
+                en: 'The microphone for voice commands is unavailable. The app will try to reconnect it.',
+                yi: 'דער מיקראָפֿאָן פֿאַר קול־באַפֿעלן איז נישט בנימצא. די אַפּ וועט פּרובירן אים צוריק צו פֿאַרבינדן.',
+              ),
+        );
+      },
       child: Focus(
         focusNode: _keyboardFocus,
         autofocus: true,
         onKeyEvent: (_, event) => _onKey(event),
-        child: _buildBody(context),
+        child: HomeScreenDisplay(
+          // Android stops the microphone when the screen goes dark, and with
+          // it every voice command after that. While commands are on, the
+          // screen stays on.
+          keepScreenOn: PlatformSupport.isAndroid &&
+              (_homeAdditions.keepScreenOn || _voiceWanted),
+          child: _buildBody(context),
+        ),
       ),
     );
   }
@@ -3899,35 +4041,111 @@ class _SoferHomeState extends State<SoferHome>
     return VoiceTimerMode.idle;
   }
 
+  bool get _voiceWanted => _voiceProfile.enabled && _voiceTimerMode != null;
+
+  void _logVoice(String kind, {VoiceCommand? command, bool fromModel = false}) {
+    try {
+      (_voiceLog ??= VoiceLog()).add(VoiceLogEntry(
+        at: DateTime.now(),
+        kind: kind,
+        command: command,
+        fromModel: fromModel,
+      ));
+    } catch (_) {
+      // The log is for checking afterwards. A command never waits on it.
+    }
+  }
+
+  /// A sound for the ear and a line for the eye, every time.
+  void _answerVoice(String text, VoiceAnswerTone tone, VoiceCue cue) {
+    if (!mounted) return;
+    unawaited(_metronomeAudio.cue(cue));
+    _voiceAnswerTimer?.cancel();
+    setState(() => _voiceAnswer = (text: text, tone: tone));
+    _voiceAnswerTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _voiceAnswer = null);
+    });
+  }
+
+  void _voiceNearMiss(VoiceCommand near) {
+    if (!mounted) return;
+    _logVoice(VoiceLogEntry.nearMiss, command: near);
+    _answerVoice(voiceNearMissMessage(context.l10n, near),
+        VoiceAnswerTone.again, VoiceCue.again);
+  }
+
   Future<void> _runVoiceCommand(VoiceCommand command) async {
+    final fromModel = _voiceHeardFromModel;
+    _voiceHeardFromModel = false;
+    final backToWriting = command == VoiceCommand.resume ||
+        (command == VoiceCommand.start && _clock.isPaused);
+    final (outcome, undone) = await _voiceOutcome(command);
+    if (!mounted) return;
+    _logVoice(outcome.name, command: command, fromModel: fromModel);
+    _answerVoice(
+      voiceOutcomeMessage(context.l10n, command, outcome,
+          undone: undone, backToWriting: backToWriting),
+      outcome == VoiceOutcome.applied
+          ? VoiceAnswerTone.done
+          : VoiceAnswerTone.refused,
+      voiceCueFor(command, outcome),
+    );
+  }
+
+  Future<(VoiceOutcome, VoiceCommand?)> _voiceOutcome(
+      VoiceCommand command) async {
     final projectId = _selectedProject?.id;
+    final mode = _voiceTimerMode;
     if (projectId == null ||
+        mode == null ||
         !_voiceProfile.enabled ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        _voiceTimerMode?.allows(command) != true ||
-        _timerCheckpointSaving ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return (VoiceOutcome.failed, null);
+    }
+    if (_timerCheckpointSaving ||
         _smartLineSaving ||
         _reviewingLineTime ||
         _stoppingTimer) {
-      return;
+      return (VoiceOutcome.busy, null);
     }
+    if (command == VoiceCommand.undo) return _undoVoiceAction();
+    if (!mode.allows(command)) return (voiceRefusal(command, mode), null);
     _voiceClock.start();
-    // A new break needs its own resume, even if writing started recently.
-    // Once resumed, the writing state rejects repeats of the start command.
-    final applied = command == VoiceCommand.start && _clock.isPaused
-        ? await _applyVoiceCommand(command)
-        : await _voiceRepeatGuard.run(
+    final heardAt = _voiceClock.elapsed;
+    // Only a line counts twice if heard twice. Starting, a break and coming
+    // back are guarded by the timer itself: said again, they are answered
+    // "already" by the state check above. Guarding them by time as well
+    // refused a real second break taken soon after the first.
+    final guarded = command == VoiceCommand.line;
+    if (guarded &&
+        _voiceRepeatGuard.isRepeat(command,
+            projectId: projectId, heardAt: heardAt)) {
+      return (VoiceOutcome.repeated, null);
+    }
+    final restore = _voiceUndoFor(command);
+    final applied = guarded
+        ? await _voiceRepeatGuard.run(
             command,
             projectId: projectId,
-            heardAt: _voiceClock.elapsed,
+            heardAt: heardAt,
             apply: () => _applyVoiceCommand(command),
-          );
-    if (mounted && applied) unawaited(_metronomeAudio.alert());
+          )
+        : await _applyVoiceCommand(command);
+    if (!applied) return (VoiceOutcome.failed, null);
+    _voiceUndo = (
+      command: command,
+      projectId: projectId,
+      restore: restore,
+      after: _voiceFingerprint(),
+      at: _voiceClock.elapsed,
+    );
+    return (VoiceOutcome.applied, null);
   }
 
   Future<bool> _applyVoiceCommand(VoiceCommand command) async {
     switch (command) {
       case VoiceCommand.start:
+      case VoiceCommand.resume:
         await (_isSmartWorkflow && !_clock.isPaused
             ? _initSmartSession()
             : _startTimer());
@@ -3938,6 +4156,274 @@ class _SoferHomeState extends State<SoferHome>
         // A voice command starts an untimed break without a dialog.
         await _pauseTimer();
         return _clock.isPaused;
+      case VoiceCommand.undo:
+        return false;
+    }
+  }
+
+  /// What the sitting looks like right after a voice action. Undo is allowed
+  /// only while it still looks that way: any button pressed, line saved or
+  /// project switched in between makes the old snapshot unsafe to restore.
+  Object _voiceFingerprint() => (
+        _selectedProject?.id,
+        _clock.isRunning,
+        _clock.isPaused,
+        _clock.isReadingCorrection,
+        _clock.lastLapElapsed,
+        _clock.previousLineDuration,
+        // Compared by identity: any saved change replaces the list.
+        history,
+        _smartCurrentPage,
+        _smartCurrentLine,
+      );
+
+  Future<(VoiceOutcome, VoiceCommand?)> _undoVoiceAction() async {
+    final undo = _voiceUndo;
+    _voiceClock.start();
+    if (undo == null ||
+        _voiceClock.elapsed - undo.at > _voiceUndoWindow ||
+        undo.after != _voiceFingerprint()) {
+      _voiceUndo = null;
+      return (VoiceOutcome.nothingToUndo, null);
+    }
+    _voiceUndo = null;
+    _timerCheckpointSaving = true;
+    _timerCheckpointDone = Completer<void>();
+    final bool restored;
+    try {
+      restored = await undo.restore();
+    } finally {
+      await _finishTimerCheckpoint();
+    }
+    if (!restored) {
+      // Nothing changed, so the same undo may be tried again.
+      if (undo.after == _voiceFingerprint()) _voiceUndo = undo;
+      return (VoiceOutcome.failed, null);
+    }
+    _voiceRepeatGuard.forget(undo.command, projectId: undo.projectId);
+    return (VoiceOutcome.applied, undo.command);
+  }
+
+  void _showVoiceUndoError(Object error) {
+    if (!mounted) return;
+    showAppError(
+      context,
+      context.l10n.pick(
+        he: 'הביטול לא נשמר: $error',
+        en: 'The undo could not be saved: $error',
+        yi: 'דאָס בטל־מאַכן איז נישט אָפּגעהיט געוואָרן: $error',
+      ),
+    );
+  }
+
+  /// Captures what a voice action is about to change.
+  Future<bool> Function() _voiceUndoFor(VoiceCommand command) {
+    final clockBefore = _clock.checkpoint();
+    final lap = (
+      at: _clock.lastLapElapsed,
+      reading: _clock.lapReadingElapsed,
+      previous: _clock.previousLineDuration,
+    );
+    switch (command) {
+      case VoiceCommand.line when !_isSmartWorkflow:
+        return () => _undoPlainLine(lap);
+      case VoiceCommand.line:
+        final before = (
+          history: history,
+          startPage: _smartStartPage,
+          startLine: _smartStartLine,
+          page: _smartCurrentPage,
+          line: _smartCurrentLine,
+          recorded: _smartRecordedElapsed,
+          savedAny: _smartSavedAny,
+          savedLines: _smartSavedLines,
+        );
+        return () => _undoSmartLine(before, lap);
+      case VoiceCommand.start when !_clock.isActive:
+        final before = (
+          conditions: _sessionWritingConditions,
+          next: _nextWritingConditions,
+          sittingId: _writingSittingId,
+          deadline: _endTimeDeadline,
+          endSounded: _endTimeSounded,
+          targetSounded: _sessionTargetSounded,
+          breakTarget: _breakTarget,
+          recorded: _plainAlreadyRecordedElapsed,
+        );
+        return () => _undoVoiceStart(clockBefore, before);
+      case VoiceCommand.start:
+      case VoiceCommand.resume:
+      case VoiceCommand.takeBreak:
+        final breakTarget = _breakTarget;
+        return () => _restoreVoiceClock(clockBefore, breakTarget);
+      case VoiceCommand.undo:
+        return () async => false;
+    }
+  }
+
+  Future<bool> _undoPlainLine(
+      ({Duration at, Duration reading, Duration previous}) lap) async {
+    final after = (
+      at: _clock.lastLapElapsed,
+      reading: _clock.lapReadingElapsed,
+      previous: _clock.previousLineDuration,
+    );
+    setState(() => _clock.restoreLastLap(lap.at,
+        previousLineDuration: lap.previous, lapReading: lap.reading));
+    try {
+      await _persistTimerState();
+      return true;
+    } catch (error) {
+      if (mounted) {
+        setState(() => _clock.restoreLastLap(after.at,
+            previousLineDuration: after.previous, lapReading: after.reading));
+      }
+      _showVoiceUndoError(error);
+      return false;
+    }
+  }
+
+  Future<bool> _undoSmartLine(
+    ({
+      List<WorkSession> history,
+      int startPage,
+      int startLine,
+      int page,
+      int line,
+      Duration recorded,
+      bool savedAny,
+      int savedLines,
+    }) before,
+    ({Duration at, Duration reading, Duration previous}) lap,
+  ) async {
+    final project = _selectedProject;
+    if (project == null) return false;
+    // A save never removes a record by leaving it out, so the line is taken
+    // back the way every deletion is: a record it created gets a tombstone,
+    // and a record it extended or completed gets its earlier version back,
+    // stamped as the latest edit so a later merge keeps it.
+    final afterById = {for (final session in history) session.id: session};
+    final beforeIds = {for (final session in before.history) session.id};
+    final restored = {
+      for (final session in before.history)
+        if (!identical(afterById[session.id], session))
+          session.id: session.copyWith(),
+    };
+    final removed = [
+      for (final session in history)
+        if (!beforeIds.contains(session.id)) session.copyWith(isDeleted: true),
+    ];
+    try {
+      await _storageService
+          .saveHistory([...restored.values, ...removed]);
+    } catch (error) {
+      _showVoiceUndoError(error);
+      return false;
+    }
+    if (!mounted) return false;
+    setState(() {
+      history = [
+        for (final session in before.history)
+          restored[session.id] ?? session,
+      ];
+      _smartStartPage = before.startPage;
+      _smartStartLine = before.startLine;
+      _smartCurrentPage = before.page;
+      _smartCurrentLine = before.line;
+      _smartRecordedElapsed = before.recorded;
+      _smartSavedAny = before.savedAny;
+      _smartSavedLines = before.savedLines;
+      _clock.restoreLastLap(lap.at,
+          previousLineDuration: lap.previous, lapReading: lap.reading);
+    });
+    try {
+      await _storageService.saveLastPosition(
+          project.id, before.page, before.line);
+    } catch (error) {
+      debugPrint('Could not persist the position after an undo: $error');
+    }
+    try {
+      await _persistTimerState();
+    } catch (error) {
+      debugPrint('Could not persist the timer after an undo: $error');
+    }
+    return true;
+  }
+
+  Future<bool> _undoVoiceStart(
+    Map<String, dynamic> clockBefore,
+    ({
+      WritingConditions conditions,
+      WritingConditions? next,
+      String? sittingId,
+      DateTime? deadline,
+      bool endSounded,
+      bool targetSounded,
+      Duration? breakTarget,
+      Duration recorded,
+    }) before,
+  ) async {
+    final project = _selectedProject;
+    try {
+      // Nothing was written yet. Without the stored sitting there is nothing
+      // to bring back after a restart either.
+      await _storageService.clearTimerState();
+    } catch (error) {
+      _showVoiceUndoError(error);
+      return false;
+    }
+    if (!mounted) return false;
+    setState(() {
+      _clock.restoreFrom(clockBefore);
+      _sessionWritingConditions = before.conditions;
+      _nextWritingConditions = before.next;
+      _writingSittingId = before.sittingId;
+      _endTimeDeadline = before.deadline;
+      _endTimeSounded = before.endSounded;
+      _sessionTargetSounded = before.targetSounded;
+      _breakTarget = before.breakTarget;
+      _plainAlreadyRecordedElapsed = before.recorded;
+    });
+    _syncPulse();
+    _syncMetronome();
+    unawaited(NotificationService().cancelWritingEndAlert());
+    final next = before.next;
+    if (project != null && next != null) {
+      try {
+        await _storageService.setNextWritingConditions(
+            project.id, next.toJson());
+      } catch (_) {}
+    }
+    return true;
+  }
+
+  /// Takes the clock back to just before a voice break or return to writing.
+  /// The time in between goes back to what it was before: an undone break
+  /// counts as writing, an undone return counts as break.
+  Future<bool> _restoreVoiceClock(
+      Map<String, dynamic> before, Duration? breakTarget) async {
+    final after = _clock.checkpoint();
+    final afterTarget = _breakTarget;
+    setState(() {
+      _clock.restoreFrom(before);
+      _breakTarget = breakTarget;
+    });
+    _syncPulse();
+    _syncMetronome();
+    try {
+      await _persistTimerState();
+      return true;
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _clock.restoreFrom(after);
+          _breakTarget = afterTarget;
+        });
+      }
+      _syncPulse();
+      _syncMetronome();
+      _showVoiceUndoError(error);
+      return false;
     }
   }
 
@@ -3977,8 +4463,6 @@ class _SoferHomeState extends State<SoferHome>
       );
     }
 
-    final homeSnapshot = _buildHomeSnapshot(today);
-
     if (_journalSettings.useAsHome &&
         !_journalHomeTemporarilyHidden &&
         !_clock.isActive) {
@@ -3997,6 +4481,8 @@ class _SoferHomeState extends State<SoferHome>
         bottomNavigationBar: _homeBottomNav(),
       );
     }
+
+    final homeSnapshot = _buildHomeSnapshot(today);
 
     if (homeSnapshot.projects.isEmpty && projects.isNotEmpty) {
       return Scaffold(
@@ -4056,7 +4542,7 @@ class _SoferHomeState extends State<SoferHome>
               onCreateProject: _navigateToProjects,
             );
           }
-          final recordsToday = _recordsOnDate(today);
+          final recordsToday = _homeHistory.records;
           return SingleChildScrollView(
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
@@ -4361,6 +4847,7 @@ class _SoferHomeState extends State<SoferHome>
         children: [
           child,
           if (_goalCelebrationVisible) const GoalCelebrationOverlay(),
+          VoiceAnswerBanner(answer: _voiceAnswer),
         ],
       );
 }

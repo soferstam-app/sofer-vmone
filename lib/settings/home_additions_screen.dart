@@ -5,11 +5,13 @@ import '../logic/home_additions.dart';
 import '../logic/metronome_audio.dart';
 import '../logic/voice_microphone.dart';
 import '../notification_service.dart';
+import '../platform_support.dart';
 import '../storage_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/feedback.dart';
 import '../widgets/sofer_widgets.dart';
 import '../l10n/app_localizations.dart';
+import '../room/scribe_room_runtime.dart';
 import 'voice_commands_screen.dart';
 
 /// Opt-in tools that may be placed on the home screen.
@@ -320,7 +322,25 @@ class _HomeAdditionsScreenState extends State<HomeAdditionsScreen> {
                       style: TextStyle(height: 1.6, color: t.inkMuted),
                     ),
                   ),
-                  if (VoiceMicrophone.supported)
+                  if (PlatformSupport.isAndroid)
+                    _addition(
+                      title: context.l10n.pick(
+                        he: 'השאר את המסך דולק',
+                        en: 'Keep the screen on',
+                        yi: 'לאָז דעם עקראַן אָנגעצונדן',
+                      ),
+                      description: context.l10n.pick(
+                        he: 'מונע כיבוי אוטומטי כל עוד מסך הבית של סופר ומונה מוצג, גם לפני תחילת הכתיבה ובהפסקה.',
+                        en: 'Prevents the screen from turning off while the Sofer v’Mone home screen is visible, including before writing starts and during breaks.',
+                        yi: 'דער עקראַן בלײַבט אָנגעצונדן ווען דער היים־עקראַן פֿון סופר ומונה איז אָפֿן, אויך פֿאַרן אָנהייבן שרײַבן און בעת אַ הפֿסקה.',
+                      ),
+                      icon: Icons.screen_lock_portrait_outlined,
+                      value: _settings.keepScreenOn,
+                      onChanged: (value) =>
+                          _save(_settings.copyWith(keepScreenOn: value)),
+                    ),
+                  if (VoiceMicrophone.supported &&
+                      !ScribeRoomRuntime.isRoomMode)
                     ListTile(
                       leading: const Icon(Icons.mic_none),
                       title: Text(context.l10n.pick(

@@ -2,25 +2,32 @@ package com.example.stamsofer
 
 import android.content.Intent
 import android.net.Uri
+import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.provider.DocumentsContract
+import android.view.WindowManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val UPDATE_CHANNEL = "com.example.stamsofer/update"
         private const val METRONOME_CHANNEL = "sofer_vmone/metronome"
         private const val LIVE_BACKUP_CHANNEL = "com.example.stamsofer/live_backup"
+        private const val SCREEN_CHANNEL = "sofer_vmone/screen"
         private const val INSTALL_PERMISSION_REQUEST = 7310
         private const val BACKUP_FOLDER_REQUEST = 7311
         private const val APK_MIME = "application/vnd.android.package-archive"
@@ -33,6 +40,23 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SCREEN_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "setKeepScreenOn") {
+                result.notImplemented()
+            } else {
+                val enabled = call.arguments as? Boolean
+                if (enabled == null) {
+                    result.error("invalid_screen_flag", "Expected a boolean", null)
+                } else {
+                    val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    if (enabled) window.addFlags(flag) else window.clearFlags(flag)
+                    result.success(null)
+                }
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             UPDATE_CHANNEL,
@@ -110,6 +134,7 @@ class MainActivity : FlutterActivity() {
                     errorCode = "alert_failed",
                     result = result,
                 )
+                "cue" -> playCue(call.argument<ByteArray>("wav"), result)
                 else -> result.notImplemented()
             }
         }
@@ -135,6 +160,45 @@ class MainActivity : FlutterActivity() {
             result.success(null)
         } catch (error: Exception) {
             result.error(errorCode, error.message, null)
+        }
+    }
+
+    /// Plays the 16-bit mono WAV that answers a voice command. It goes to
+    /// the alarm stream, like the timer alert, so it is heard even when media
+    /// is muted; the sound itself is quiet.
+    private fun playCue(wav: ByteArray?, result: MethodChannel.Result) {
+        if (wav == null || wav.size <= 44) {
+            result.error("cue_failed", "Empty sound", null)
+            return
+        }
+        try {
+            val sampleRate =
+                ByteBuffer.wrap(wav, 24, 4).order(ByteOrder.LITTLE_ENDIAN).int
+            val pcm = wav.copyOfRange(44, wav.size)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build(),
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcm.size)
+                .build()
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            val lengthMs = pcm.size / 2 * 1000L / sampleRate
+            mainHandler.postDelayed({ track.release() }, lengthMs + 250)
+            result.success(null)
+        } catch (error: Exception) {
+            result.error("cue_failed", error.message, null)
         }
     }
 

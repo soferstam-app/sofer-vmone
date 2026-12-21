@@ -73,7 +73,7 @@
 *   `kosher_dart`: לחישובי לוח שנה עברי ותאריכים.
 *   `shared_preferences`: לשמירת נתונים מקומית במכשיר.
 *   `url_launcher`: לפתיחת קישורים חיצוניים.
-*   `flutter_launcher_icons`: ליצירת אייקונים מותאמים.
+*   הסקריפט `tool/generate_app_icon.py` מחולל את משאבי האייקון מקובץ ה־SVG.
 
 ## 📥 הורדה והתקנה
 

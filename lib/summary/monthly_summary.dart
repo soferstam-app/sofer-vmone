@@ -1,11 +1,12 @@
 import '../logic/work_time_breakdown.dart';
 import 'package:flutter/material.dart';
-import 'package:kosher_dart/kosher_dart.dart';
 
 import '../format.dart';
+import '../logic/calendar_days.dart';
 import '../logic/date_logic.dart';
 import '../logic/expense_logic.dart';
 import '../logic/hebrew_clock.dart';
+import '../logic/hebrew_month.dart';
 import '../logic/hebrew_work_calendar.dart';
 import '../logic/measured_work.dart';
 import '../logic/production_calculator.dart';
@@ -33,16 +34,35 @@ Future<void> showMonthlySummary({
   required WorkCalendarRules rules,
   required Currency currency,
 }) async {
-  // Filed by working day, not by clock time, so the monthly total and the sum
-  // of the days it is made of cannot disagree at a month boundary.
-  final monthSessions = history
-      .where((s) =>
-          !s.isDeleted &&
-          !s.backlogOnly &&
-          DateLogic.sessionIsInMonth(s, month, dayStart))
-      .toList();
+  final bounds = hebrewMonthBounds(month);
+  final firstDay = CalendarDays.dayNumber(bounds.first);
+  final dailyTotals = List.filled(bounds.days, Duration.zero);
+  final grouped = <String, List<WorkSession>>{};
+  final projectsById = {
+    for (final project in projects.reversed) project.id: project,
+  };
+  final mezuzaOrderLines = {
+    for (final project in projectsById.values)
+      if (project.type == ProjectType.mezuza && (project.targetUnits ?? 0) > 0)
+        project.id: 0,
+  };
+  // The same filed day selects the month and the daily chart column.
+  final workingDate = DateLogic.workingDateLookup(dayStart);
+  for (final session in history) {
+    if (session.isDeleted) continue;
+    final orderLines = mezuzaOrderLines[session.projectId];
+    if (orderLines != null) {
+      mezuzaOrderLines[session.projectId] =
+          orderLines + ProductionCalculator.mezuzaLinesInSession(session);
+    }
+    if (session.backlogOnly) continue;
+    final day = CalendarDays.dayNumber(workingDate(session)) - firstDay;
+    if (day < 0 || day >= bounds.days) continue;
+    grouped.putIfAbsent(session.projectId, () => []).add(session);
+    dailyTotals[day] += session.duration;
+  }
 
-  if (monthSessions.isEmpty) {
+  if (grouped.isEmpty) {
     showAppError(
         context,
         context.l10n
@@ -55,27 +75,24 @@ Future<void> showMonthlySummary({
   // than one, and there is no rate here to convert with — nor should there be:
   // the rate that matters is the one on the day of each amount.
   final earned = MoneyTotal();
-  final double workDays = _workDaysInJewishMonth(rules, month);
+  final workDays = HebrewWorkCalendar.countWorkDays(
+      bounds.first, CalendarDays.addDays(bounds.first, bounds.days - 1), rules);
 
   Duration timeForLineAvg = Duration.zero;
   double totalLinesForAvg = 0;
 
   List<Widget> projectWidgets = [];
 
-  final grouped = _byProject(monthSessions);
-
   grouped.forEach((projId, sessions) {
-    final project = projects.firstWhere(
-      (p) => p.id == projId,
-      orElse: () => Project(
+    final project = projectsById[projId] ??
+        Project(
           id: 'u',
           name: '?',
           type: ProjectType.sefer,
           price: 0,
           expenses: 0,
           targetDaily: 0,
-          targetMonthly: 0),
-    );
+          targetMonthly: 0);
 
     // Only what genuinely carries time. A negative duration from an imported
     // record used to subtract from the month.
@@ -195,8 +212,7 @@ Future<void> showMonthlySummary({
     final orderComplete = project.type == ProjectType.mezuza &&
         orderQuantity != null &&
         orderQuantity > 0 &&
-        ProductionCalculator.projectUnits(project,
-                history.where((s) => s.projectId == projId && !s.isDeleted)) >=
+        (mezuzaOrderLines[projId] ?? 0) / ProductionCalculator.linesPerMezuza >=
             orderQuantity;
     Widget? goalWidget;
     if (target > 0) {
@@ -361,7 +377,7 @@ Future<void> showMonthlySummary({
                   yi: 'יעדער שטאַנג ווײַזט די געמאָסטענע אַרבעטסמינוטן פֿון יענעם טאָג. האַלט געדריקט צו זען די צאָל.')),
               SizedBox(
                 height: 200,
-                child: _monthlyChart(context, monthSessions, month, dayStart),
+                child: _monthlyChart(context, dailyTotals),
               ),
               const Divider(),
               ...projectWidgets,
@@ -391,27 +407,13 @@ Future<void> showMonthlySummary({
   );
 }
 
-Widget _monthlyChart(BuildContext context, List<WorkSession> sessions,
-    DateTime month, DayStart dayStart) {
-  Map<int, Duration> dailyTotals = {};
-  // Hebrew days, to match the month the summary is of. Indexed by Gregorian day
-  // it drew a 31-column chart of a 29-day month, with the work landing on
-  // whichever column the Gregorian date happened to fall on.
-  final int daysCount = JewishDate.fromDateTime(month).getDaysInJewishMonth();
-
-  for (var s in sessions) {
-    // The bar a session lands on is the day it was filed under; using the raw
-    // timestamp would put late-night work on the wrong column.
-    final day = DateLogic.hebrewDayOfMonth(s, dayStart);
-    dailyTotals[day] = (dailyTotals[day] ?? Duration.zero) + s.duration;
-  }
-
+Widget _monthlyChart(BuildContext context, List<Duration> dailyTotals) {
+  final daysCount = dailyTotals.length;
   double maxMinutes = 0;
-  dailyTotals.forEach((key, value) {
-    if (minutesWithSeconds(value) > maxMinutes) {
-      maxMinutes = minutesWithSeconds(value);
-    }
-  });
+  for (final duration in dailyTotals) {
+    final minutes = minutesWithSeconds(duration);
+    if (minutes > maxMinutes) maxMinutes = minutes;
+  }
 
   if (maxMinutes == 0) maxMinutes = 60;
 
@@ -436,9 +438,7 @@ Widget _monthlyChart(BuildContext context, List<WorkSession> sessions,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: List.generate(daysCount, (index) {
                 int day = index + 1;
-                double minutes = dailyTotals[day] == null
-                    ? 0
-                    : minutesWithSeconds(dailyTotals[day]!);
+                final minutes = minutesWithSeconds(dailyTotals[index]);
                 double heightFactor = minutes / maxMinutes;
 
                 return SizedBox(
@@ -492,34 +492,5 @@ Widget _monthlyChart(BuildContext context, List<WorkSession> sessions,
         ),
       ),
     ],
-  );
-}
-
-Map<String, List<WorkSession>> _byProject(List<WorkSession> sessions) {
-  final grouped = <String, List<WorkSession>>{};
-  for (final session in sessions) {
-    grouped.putIfAbsent(session.projectId, () => []).add(session);
-  }
-  return grouped;
-}
-
-/// Working days in the Hebrew month containing [date].
-///
-/// The month is walked from its first to its last Hebrew day, so a monthly
-/// target is measured against the month the writer actually thinks in. This
-/// used to count Sunday to Thursday and nothing else, which ignored every
-/// festival and made Tishrei look like an ordinary month.
-double _workDaysInJewishMonth(WorkCalendarRules rules, DateTime date) {
-  final jd = JewishDate.fromDateTime(date);
-  final year = jd.getJewishYear();
-  final month = jd.getJewishMonth();
-
-  final first = JewishCalendar.initDate(year, month, 1);
-  final last = JewishCalendar.initDate(year, month, jd.getDaysInJewishMonth());
-
-  return HebrewWorkCalendar.countWorkDays(
-    first.getGregorianCalendar(),
-    last.getGregorianCalendar(),
-    rules,
   );
 }

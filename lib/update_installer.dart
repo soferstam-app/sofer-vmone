@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart';
 
+import 'room/scribe_room_runtime.dart';
 import 'update_service.dart';
 
 /// Hands an authenticated artifact to the operating system, or stages a
@@ -103,6 +104,14 @@ class UpdateInstaller {
         <int>[0xef, 0xbb, 0xbf, ...utf8.encode(script)],
         flush: true,
       );
+
+      final stillOpen = await ScribeRoomRuntime.closeOthersForUpdate();
+      if (stillOpen.isNotEmpty) {
+        final names = stillOpen.join(', ');
+        throw UpdateException(english
+            ? 'These scribes\u2019 windows are still open: $names. Close them and try again. The existing installation was not changed'
+            : 'החלונות של הסופרים האלה עדיין פתוחים: $names. סגרו אותם ונסו שוב. ההתקנה הקיימת לא שונתה');
+      }
 
       await Process.start(
         'powershell.exe',
@@ -211,6 +220,7 @@ String buildWindowsUpdateScript({
   required String executableName,
   required int currentProcessId,
   int readinessTimeoutSeconds = 45,
+  int otherWindowsTimeoutSeconds = 30,
 }) {
   const template = r'''
 $ErrorActionPreference = 'Stop'
@@ -226,6 +236,11 @@ $items = @()
 $backupReady = $false
 $newProcess = $null
 
+function Get-AppProcess {
+    $path = Join-Path $target $executableName
+    @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $path })
+}
+
 try {
     $oldProcess = Get-Process -Id $currentProcessId -ErrorAction SilentlyContinue
     if ($null -ne $oldProcess) {
@@ -233,6 +248,16 @@ try {
     }
     if ($null -ne (Get-Process -Id $currentProcessId -ErrorAction SilentlyContinue)) {
         throw 'The running application did not close in time.'
+    }
+
+    # Another window keeps the program files locked. Replacing them then fails
+    # halfway and so does the rollback, so nothing is touched until all closed.
+    $othersDeadline = (Get-Date).AddSeconds(__OTHERS_SECONDS__)
+    while ((Get-AppProcess).Count -gt 0) {
+        if ((Get-Date) -ge $othersDeadline) {
+            throw 'Another window of the application is still open.'
+        }
+        Start-Sleep -Milliseconds 250
     }
 
     $items = @(Get-ChildItem -LiteralPath $source -Force)
@@ -283,6 +308,9 @@ catch {
             Wait-Process -Id $newProcess.Id -Timeout 15 -ErrorAction SilentlyContinue
         }
         if ($backupReady) {
+            # Only windows the new version opened can be running by now.
+            Get-AppProcess | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 500
             foreach ($item in $items) {
                 $destination = Join-Path $target $item.Name
                 if (Test-Path -LiteralPath $destination) {
@@ -316,5 +344,6 @@ catch {
       .replaceAll('__ERROR_LOG__', _powerShellLiteral(errorLogPath))
       .replaceAll('__EXE_NAME__', _powerShellLiteral(executableName))
       .replaceAll('__PID__', currentProcessId.toString())
+      .replaceAll('__OTHERS_SECONDS__', otherWindowsTimeoutSeconds.toString())
       .replaceAll('__READY_SECONDS__', readinessTimeoutSeconds.toString());
 }

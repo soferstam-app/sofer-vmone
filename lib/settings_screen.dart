@@ -30,6 +30,9 @@ import 'version.dart';
 import 'update_installer.dart';
 import 'update_service.dart';
 import 'logic/version_check.dart';
+import 'room/room_models.dart';
+import 'room/scribe_room_runtime.dart';
+import 'room/scribe_room_settings_screen.dart';
 import 'widgets/confirm.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -502,8 +505,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _updateInstallExplanation() {
     if (PlatformSupport.isAndroid) {
       return context.l10n.pick(
-          he: "התוכנה תוריד את קובץ העדכון המאומת, ו־Android יבקש ממך לאשר את ההתקנה.",
-          en: "The app will download the verified update file, and Android will ask you to approve the installation.");
+          he: "התוכנה תוריד ותאמת את העדכון. אם Android יבקש הרשאה, אפשרו התקנה ממקור זה וחזרו לתוכנה. לאחר מכן אשרו את העדכון במסך ההתקנה של Android.",
+          en: "The app will download and verify the update. If Android asks for permission, allow installs from this source and return to the app. Then approve the update on the Android installation screen.",
+          yi: "די פּראָגראַם וועט אַראָפּלאָדן און קאָנטראָלירן די דערהײַנטיקונג. אויב Android בעט רשות, דערלויבט צו אינסטאַלירן פֿון דעם מקור און קערט זיך אום צו דער פּראָגראַם. דערנאָך באַשטעטיקט די דערהײַנטיקונג אויפֿן אינסטאַליר־עקראַן פֿון Android.");
+    }
+    if (ScribeRoomRuntime.isRoomMode) {
+      return context.l10n.pick(
+          he: "התוכנה תוריד את העדכון המאומת, תסגור את החלונות של כל הסופרים, תחליף את קובצי התוכנה ותיפתח מחדש. ודאו שאף סופר אינו באמצע עריכה.",
+          en: "The app will download the verified update, close every scribe's window, replace its application files, and reopen. Make sure no scribe is in the middle of editing.",
+          yi: "די פּראָגראַם וועט אַראָפּלאָדן די באַשטעטיקטע דערהײַנטיקונג, פֿאַרמאַכן די פֿענצטער פֿון אַלע סופרים, פֿאַרבײַטן די פּראָגראַם־טעקעס און זיך ווידער עפֿענען. פֿאַרזיכערט זיך אַז קיין סופר איז נישט אין מיטן רעדאַקטירן.");
     }
     return context.l10n.pick(
         he: "התוכנה תוריד את העדכון המאומת, תיסגר, תחליף את קובצי התוכנה ותיפתח מחדש.",
@@ -1280,6 +1290,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SoferRule(strong: true),
 
         SoferSectionTitle(context.l10n.pick(he: "הנתונים", en: "Data")),
+        if (PlatformSupport.isWindows) _scribeRoomEntry(ruled: true),
         _entry(
             context.l10n.pick(he: "שם הסופר", en: "Sofer name"),
             _soferName.isEmpty
@@ -1409,6 +1420,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Switch(value: value, onChanged: onChanged),
         ],
       ),
+    );
+  }
+
+  Widget _scribeRoomEntry({bool ruled = false}) {
+    final label = context.l10n.pick(
+        he: 'חדר סופרים', en: 'Scribe Room', yi: 'חדר סופרים');
+    final note = context.l10n.pick(
+      he: 'כמה סופרים במחשב אחד, כל אחד עם נתונים נפרדים',
+      en: 'Several scribes on one computer, each with separate data',
+      yi: 'עטלעכע סופרים אויף איין קאָמפּיוטער, יעדער מיט באַזונדערע דאַטן',
+    );
+    Future<ScribeRoomConfig> load() async {
+      try {
+        final repo = await ScribeRoomRuntime.repositoryForSettings();
+        return await repo.load();
+      } catch (_) {
+        return ScribeRoomConfig.disabled;
+      }
+    }
+
+    final future = load();
+    return FutureBuilder<ScribeRoomConfig>(
+      future: future,
+      builder: (context, snapshot) {
+        final config = snapshot.data;
+        final value = config == null
+            ? ''
+            : config.enabled
+                ? context.l10n.pick(
+                    he: '${config.profiles.length} סופרים · פעיל',
+                    en: '${config.profiles.length} scribes · on',
+                    yi: '${config.profiles.length} סופרים · אַקטיוו',
+                  )
+                : context.l10n.pick(he: 'כבוי', en: 'Off', yi: 'אויס');
+        Future<void> open() async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => const ScribeRoomSettingsScreen()),
+          );
+          if (mounted) setState(() {});
+        }
+
+        if (ruled) {
+          return _entry(label, value, note: note, onTap: open);
+        }
+        return ListTile(
+          title: Text(label),
+          subtitle: Text(note),
+          leading: Icon(Icons.groups_outlined,
+              color: SoferTokens.of(context).accent),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: open,
+        );
+      },
     );
   }
 
@@ -1664,6 +1730,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onTap: _pickCurrency,
                   ),
                   const Divider(),
+                  if (PlatformSupport.isWindows) _scribeRoomEntry(),
                   ListTile(
                     title: Text(
                         context.l10n.pick(he: "שם הסופר", en: "Sofer name")),

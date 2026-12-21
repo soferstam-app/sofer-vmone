@@ -155,6 +155,29 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) {
+        if (call.method_name() == "cue") {
+          // The answer to a voice command, built in Dart as a WAV. Kept in a
+          // member because PlaySound reads the buffer while it plays.
+          const auto* arguments =
+              std::get_if<flutter::EncodableMap>(call.arguments());
+          const std::vector<uint8_t>* wav = nullptr;
+          if (arguments) {
+            const auto at = arguments->find(flutter::EncodableValue("wav"));
+            if (at != arguments->end()) {
+              wav = std::get_if<std::vector<uint8_t>>(&at->second);
+            }
+          }
+          if (!wav || wav->size() <= 44) {
+            result->Error("cue_failed", "Empty sound");
+            return;
+          }
+          PlaySoundA(nullptr, nullptr, 0);
+          cue_wave_.assign(wav->begin(), wav->end());
+          PlaySoundA(reinterpret_cast<LPCSTR>(cue_wave_.data()), nullptr,
+                     SND_ASYNC | SND_MEMORY | SND_NODEFAULT);
+          result->Success();
+          return;
+        }
         if (call.method_name() != "beat" && call.method_name() != "alert") {
           result->NotImplemented();
           return;

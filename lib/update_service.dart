@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:sofer_voice_model/sofer_voice_model.dart'
     show voiceModelIncluded;
 
@@ -163,7 +164,7 @@ class UpdateService {
     void Function(UpdateDownloadProgress progress)? onProgress,
     bool english = false,
   }) async {
-    final working = await Directory.systemTemp.createTemp('sofer-update-');
+    final working = await _createWorkingDirectory();
     final destination =
         File('${working.path}${Platform.pathSeparator}${release.asset.name}');
     HttpClient? client;
@@ -270,6 +271,19 @@ class UpdateService {
       await closeOutputQuietly();
       client?.close(force: true);
     }
+  }
+
+  Future<Directory> _createWorkingDirectory() async {
+    if (!Platform.isAndroid) {
+      return Directory.systemTemp.createTemp('sofer-update-');
+    }
+
+    // FileProvider exposes only this subdirectory of Android's cacheDir.
+    // Dart's systemTemp can instead resolve to Android's code_cache.
+    final cache = await getTemporaryDirectory();
+    final updates = Directory('${cache.path}/sofer-updates');
+    await updates.create(recursive: true);
+    return updates.createTemp('update-');
   }
 
   static void _setGitHubHeaders(HttpClientRequest request,

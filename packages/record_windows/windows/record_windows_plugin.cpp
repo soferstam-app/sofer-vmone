@@ -383,13 +383,20 @@ namespace record_windows {
 
 	HRESULT RecordWindowsPlugin::ListInputDevices(MethodResult<EncodableValue>& result)
 	{
+		HRESULT hr = MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET);
+		if (FAILED(hr))
+		{
+			ErrorFromHR(hr, result);
+			return hr;
+		}
+
 		EncodableList devices;
 
 		IMFAttributes* pDeviceAttributes = NULL;
 		IMFActivate** ppDevices = NULL;
 		UINT32 deviceCount = 0;
 
-		HRESULT hr = MFCreateAttributes(&pDeviceAttributes, 1);
+		hr = MFCreateAttributes(&pDeviceAttributes, 1);
 		if (SUCCEEDED(hr))
 		{
 			// Request audio capture devices
@@ -407,25 +414,32 @@ namespace record_windows {
 		{
 			LPWSTR friendlyName = NULL;
 			UINT32 friendlyNameLength = 0;
-			LPWSTR id;
+			LPWSTR id = NULL;
 			UINT32 idLength = 0;
 
-			hr = ppDevices[i]->GetAllocatedString(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_AUDCAP_ENDPOINT_ID, &id, &idLength);
-			if (SUCCEEDED(hr))
+			HRESULT deviceResult = ppDevices[i]->GetAllocatedString(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_AUDCAP_ENDPOINT_ID, &id, &idLength);
+			if (SUCCEEDED(deviceResult))
 			{
-				hr = ppDevices[i]->GetAllocatedString(MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &friendlyName, &friendlyNameLength);
+				deviceResult = ppDevices[i]->GetAllocatedString(MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &friendlyName, &friendlyNameLength);
 			}
-			if (SUCCEEDED(hr))
+			if (SUCCEEDED(deviceResult))
 			{
 				devices.push_back(EncodableMap({
 				{EncodableValue("id"), EncodableValue(toString(id))},
 				{EncodableValue("label"), EncodableValue(toString(friendlyName))}
 					}));
-
-				CoTaskMemFree(id);
-				CoTaskMemFree(friendlyName);
 			}
+			CoTaskMemFree(id);
+			CoTaskMemFree(friendlyName);
 		}
+
+		for (UINT32 i = 0; i < deviceCount; i++)
+		{
+			SafeRelease(ppDevices[i]);
+		}
+		SafeRelease(pDeviceAttributes);
+		CoTaskMemFree(ppDevices);
+		MFShutdown();
 
 		if (SUCCEEDED(hr))
 		{
@@ -435,13 +449,6 @@ namespace record_windows {
 		{
 			ErrorFromHR(hr, result);
 		}
-
-		for (UINT32 i = 0; i < deviceCount; i++)
-		{
-			SafeRelease(ppDevices[i]);
-		}
-		SafeRelease(pDeviceAttributes);
-		CoTaskMemFree(ppDevices);
 
 		return hr;
 	}

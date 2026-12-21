@@ -3,6 +3,7 @@ import 'widgets/writing_conditions_fields.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'logic/calendar_days.dart';
 import 'logic/completion_estimator.dart';
 import 'logic/money_input.dart';
 import 'logic/hebrew_work_calendar.dart';
@@ -62,6 +63,9 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   /// Loaded so each card can carry its own delivery date — the question a
   /// sofer opens this screen to answer.
   List<WorkSession> _history = const [];
+  final _historyByProject = <String, List<WorkSession>>{};
+  final _estimates = <String, (Project, CompletionEstimate?)>{};
+  DateTime? _estimateDate;
   WorkCalendarRules _rules = WorkCalendarRules.standard;
 
   @override
@@ -71,11 +75,44 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       if (mounted) setState(() => _useGregorianDates = v);
     });
     _storage.getWorkCalendarRules().then((v) {
-      if (mounted) setState(() => _rules = v);
+      if (mounted) {
+        setState(() {
+          _rules = v;
+          _estimates.clear();
+        });
+      }
     });
     _storage.loadHistory().then((v) {
-      if (mounted) setState(() => _history = v);
+      if (mounted) setState(() => _replaceHistory(v));
     });
+  }
+
+  void _replaceHistory(List<WorkSession> history) {
+    _history = history;
+    _historyByProject.clear();
+    for (final session in history) {
+      if (session.isDeleted) continue;
+      _historyByProject.putIfAbsent(session.projectId, () => []).add(session);
+    }
+    _estimates.clear();
+  }
+
+  CompletionEstimate? _estimateForProject(Project project) {
+    final today = CalendarDays.midnight(DateTime.now());
+    if (_estimateDate != today) {
+      _estimates.clear();
+      _estimateDate = today;
+    }
+    final previous = _estimates[project.id];
+    if (previous != null && identical(previous.$1, project)) return previous.$2;
+    final estimate = CompletionEstimator.estimate(
+      project: project,
+      history: _historyByProject[project.id] ?? const [],
+      rules: _rules,
+      from: today,
+    );
+    _estimates[project.id] = (project, estimate);
+    return estimate;
   }
 
   Future<Project?> _openProjectDialog({Project? project}) async {
@@ -195,7 +232,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       await _storage.saveHistory(snapshot);
     }
     if (mounted) {
-      setState(() => _history = snapshot.where((s) => !s.isDeleted).toList());
+      setState(() =>
+          _replaceHistory(snapshot.where((s) => !s.isDeleted).toList()));
     }
   }
 
@@ -209,8 +247,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
           onWorkCommitted: (nextProjects, nextHistory) async {
             await widget.onWorkCommitted?.call(nextProjects, nextHistory);
             if (mounted) {
-              setState(() =>
-                  _history = nextHistory.where((s) => !s.isDeleted).toList());
+              setState(() => _replaceHistory(
+                  nextHistory.where((s) => !s.isDeleted).toList()));
             }
           },
           initialProjectId: project.id,
@@ -236,7 +274,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     );
     if (!mounted) return;
     final refreshed = await _storage.loadHistory();
-    if (mounted) setState(() => _history = refreshed);
+    if (mounted) setState(() => _replaceHistory(refreshed));
   }
 
   void _showAboutDialog() {
@@ -572,11 +610,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   /// progress is a segment against a rule, not a filled pill.
   Widget _ruledProjectRow(Project p) {
     final t = SoferTokens.of(context);
-    final estimate = CompletionEstimator.estimate(
-      project: p,
-      history: _history,
-      rules: _rules,
-    );
+    final estimate = _estimateForProject(p);
     final shownProgress = estimate == null
         ? 0.0
         : MegillahFormat.displayedProgress(p, estimate.progress);
@@ -687,11 +721,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   /// Progress and delivery date in one line, or null when the project has
   /// nothing to estimate from — an unstated size or no measured pace.
   String? _estimateLine(Project p) {
-    final e = CompletionEstimator.estimate(
-      project: p,
-      history: _history,
-      rules: _rules,
-    );
+    final e = _estimateForProject(p);
     if (e == null) return null;
     return context.l10n.pick(
       he: "${(MegillahFormat.displayedProgress(p, e.progress) * 100).toStringAsFixed(0)}% · צפי סיום ${formatDisplayDate(e.plan.completionDate, _useGregorianDates)}",

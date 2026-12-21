@@ -28,7 +28,11 @@ class DateLogic {
   /// * a morning boundary (02:00) means work before it belongs to *yesterday*;
   /// * an evening boundary (nightfall) means work after it belongs to
   ///   *tomorrow*, exactly as the Hebrew date does.
-  static DateTime effectiveDate(DateTime moment, DayStart dayStart) {
+  static DateTime effectiveDate(DateTime moment, DayStart dayStart) =>
+      _effectiveDate(moment, dayStart, null);
+
+  static DateTime _effectiveDate(DateTime moment, DayStart dayStart,
+      Map<(DayBoundary, DateTime), DateTime?>? solarBoundaries) {
     final date = DateTime(moment.year, moment.month, moment.day);
 
     switch (dayStart.boundary) {
@@ -46,7 +50,12 @@ class DateLogic {
 
       case DayBoundary.sunset:
       case DayBoundary.nightfall:
-        final boundary = HebrewClock.boundaryOn(date, dayStart);
+        final boundary = solarBoundaries == null
+            ? HebrewClock.boundaryOn(date, dayStart)
+            : solarBoundaries.putIfAbsent(
+                (dayStart.boundary, date),
+                () => HebrewClock.boundaryOn(date, dayStart),
+              );
         // A location where the sun never sets would give null. It cannot happen
         // in Israel, but falling back to the calendar date is better than
         // throwing if the reference point ever changes.
@@ -94,11 +103,23 @@ class DateLogic {
   /// else, and that is exactly what it was counted under at the time. One older
   /// still has neither, and falls back to the current setting, which is the old
   /// behaviour and the best answer available for a record that never stated one.
-  static DateTime workingDateOf(WorkSession session, DayStart dayStart) {
+  static DateTime workingDateOf(WorkSession session, DayStart dayStart) =>
+      _workingDateOf(session, dayStart, null);
+
+  /// Reuse each solar boundary while processing a batch of records.
+  /// The cache lives only as long as that batch.
+  static DateTime Function(WorkSession) workingDateLookup(DayStart dayStart) {
+    final solarBoundaries = <(DayBoundary, DateTime), DateTime?>{};
+    return (session) => _workingDateOf(session, dayStart, solarBoundaries);
+  }
+
+  static DateTime _workingDateOf(WorkSession session, DayStart dayStart,
+      Map<(DayBoundary, DateTime), DateTime?>? solarBoundaries) {
     final rule = session.dayRule;
-    if (rule != null) return effectiveDate(session.startTime, rule);
-    return session.workingDateAtEntry ??
-        effectiveDate(session.startTime, dayStart);
+    if (rule == null && session.workingDateAtEntry != null) {
+      return session.workingDateAtEntry!;
+    }
+    return _effectiveDate(session.startTime, rule ?? dayStart, solarBoundaries);
   }
 
   /// Whether [session] was filed under the working day containing [moment].

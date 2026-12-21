@@ -127,8 +127,8 @@ namespace record_windows
 		{
 			if (m_pConfig->deviceId.length() != 0)
 			{
-				auto deviceId = std::wstring(m_pConfig->deviceId.begin(), m_pConfig->deviceId.end());
-				hr = CreateAudioCaptureDevice(deviceId.c_str());
+				const auto deviceId = Utf16FromUtf8(m_pConfig->deviceId);
+				hr = deviceId.empty() ? E_INVALIDARG : CreateAudioCaptureDevice(deviceId.c_str());
 			}
 			else
 			{

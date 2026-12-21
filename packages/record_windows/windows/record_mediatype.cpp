@@ -246,11 +246,11 @@ namespace record_windows
 
 			HANDLE hFile = CreateFile(wsPath.c_str(),
 				GENERIC_READ | GENERIC_WRITE,
-				0,
-				NULL,
+				0,                      
+				NULL,                   
 				OPEN_EXISTING,
-				FILE_ATTRIBUTE_NORMAL,
-				NULL);
+				FILE_ATTRIBUTE_NORMAL,  
+				NULL);                  
 
 			if (hFile == INVALID_HANDLE_VALUE)
 			{

@@ -7,11 +7,31 @@ import 'package:fftea/fftea.dart';
 enum VoiceCommand {
   start('התחל כתיבה'),
   line('סיימתי שורה'),
-  takeBreak('צא להפסקה');
+  takeBreak('צא להפסקה'),
+  resume('חזור לכתיבה', optional: true),
+  undo('בטל פעולה', optional: true);
 
-  const VoiceCommand(this.phrase);
+  const VoiceCommand(this.phrase, {this.optional = false});
 
   final String phrase;
+
+  /// Added after the first three. A profile is usable without recordings of
+  /// them, so an upgrade never switches voice commands off for someone who
+  /// recorded only the original phrases. The Hebrew model, where included,
+  /// recognizes them with no recordings at all.
+  final bool optional;
+
+  static Iterable<VoiceCommand> get core =>
+      values.where((command) => !command.optional);
+
+  /// Commands that lead to the same place do not compete with each other.
+  /// "חזור לכתיבה" and "התחל כתיבה" share a word; telling them apart only
+  /// matters to say which one was heard, never to reject the phrase.
+  bool sameFamilyAs(VoiceCommand other) =>
+      this == other ||
+      (_toWriting.contains(this) && _toWriting.contains(other));
+
+  static const _toWriting = {start, resume};
 }
 
 typedef VoiceTemplate = List<List<double>>;
@@ -29,6 +49,20 @@ class VoiceCommandRepeatGuard {
 
   final Map<(String, VoiceCommand), Duration> _last = {};
   final Set<(String, VoiceCommand)> _pending = {};
+
+  /// Whether [run] would treat this as a repeat of an action already taken.
+  bool isRepeat(
+    VoiceCommand command, {
+    required String projectId,
+    required Duration heardAt,
+  }) {
+    final firstAt = _last[(projectId, command)];
+    return firstAt != null && heardAt - firstAt < window;
+  }
+
+  /// After an action is undone, saying it again must count at once.
+  void forget(VoiceCommand command, {required String projectId}) =>
+      _last.remove((projectId, command));
 
   Future<bool> run(
     VoiceCommand command, {
@@ -60,8 +94,12 @@ class VoiceCommandProfile {
   final Map<VoiceCommand, List<VoiceTemplate>> samples;
   final bool enabled;
 
-  bool get ready => VoiceCommand.values
-      .every((command) => samples[command]?.length == samplesPerCommand);
+  /// Ready once each of the original three has its recordings. Optional
+  /// commands join the comparison only when they have all of theirs.
+  bool get ready => VoiceCommand.core.every(isComplete);
+
+  bool isComplete(VoiceCommand command) =>
+      samples[command]?.length == samplesPerCommand;
 
   VoiceCommandProfile withEnabled(bool value) =>
       VoiceCommandProfile(samples, enabled: value && ready);
@@ -309,22 +347,42 @@ double _distance(VoiceTemplate a, VoiceTemplate b) {
   return previous[m] / (m + n);
 }
 
-VoiceCommand? matchVoiceCommand((VoiceCommandProfile, Int16List) input) {
+VoiceCommand? matchVoiceCommand((VoiceCommandProfile, Int16List) input) =>
+    matchVoiceCommandDetailed(input).command;
+
+/// The command heard, or else the one it nearly was.
+///
+/// [near] is set when the phrase came close to a command but not close
+/// enough to act on, so the writer can be told to say it again instead of
+/// assuming it was done.
+typedef VoiceMatch = ({VoiceCommand? command, VoiceCommand? near});
+
+VoiceMatch matchVoiceCommandDetailed(
+    (VoiceCommandProfile, Int16List) input) {
   final (profile, pcm) = input;
   final spoken = extractVoiceTemplate(pcm);
-  if (spoken.isEmpty || !profile.ready) return null;
+  if (spoken.isEmpty || !profile.ready) return (command: null, near: null);
   final ranked = [
     for (final entry in profile.samples.entries)
-      (command: entry.key, match: _compareCommand(spoken, entry.value)),
+      if (profile.isComplete(entry.key))
+        (command: entry.key, match: _compareCommand(spoken, entry.value)),
   ]..sort((a, b) => a.match.distance.compareTo(b.match.distance));
   final best = ranked.first;
   // Search every command, including ones unavailable in the current timer
   // state. A phrase for an unavailable command must not match another action.
-  if (best.match.distance >= best.match.limit ||
-      best.match.distance >= ranked[1].match.distance * 0.88) {
-    return null;
+  final rival = ranked.firstWhere(
+    (candidate) => !candidate.command.sameFamilyAs(best.command),
+  );
+  final distinct = best.match.distance < rival.match.distance * 0.88;
+  if (best.match.distance < best.match.limit && distinct) {
+    return (command: best.command, near: null);
   }
-  return best.command;
+  // Close to one command, or to two at once: worth asking again. Speech that
+  // merely shares a sound with a command stays well outside this band.
+  final close = best.match.distance < best.match.limit * 1.15 &&
+      best.match.distance < rival.match.distance * 0.95;
+  final ambiguous = best.match.distance < best.match.limit;
+  return (command: null, near: close || ambiguous ? best.command : null);
 }
 
 List<({int first, int second, double distance})> _examplePairs(

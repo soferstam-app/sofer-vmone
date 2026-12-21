@@ -114,6 +114,14 @@ class BackupService {
 
   static const String appId = 'sofer_vmone';
   static const String liveBackupFileName = 'sofer-vmone-live.json';
+
+  /// In Scribe Room mode every profile owns a separate live backup file so
+  /// two windows can never overwrite or lock each other's snapshot.
+  String get _currentLiveBackupFileName {
+    final suffix = StorageService.activeProfileBackupSuffix;
+    if (suffix == null || suffix.isEmpty) return liveBackupFileName;
+    return 'sofer-vmone-live-$suffix.json';
+  }
   static const MethodChannel _androidChannel =
       MethodChannel('com.example.stamsofer/live_backup');
 
@@ -248,7 +256,13 @@ class BackupService {
     final data = waitForLocalWrites
         ? await _storage.exportAllAfterPendingWrites()
         : await _storage.exportAll();
+    return buildBackupJsonFromData(data);
+  }
 
+  /// Builds the canonical backup envelope around an already decoded snapshot.
+  /// Used by Scribe Room's whole-room backup to give every scribe a normal
+  /// single-profile backup that older versions can also import.
+  String buildBackupJsonFromData(Map<String, dynamic> data) {
     final document = <String, dynamic>{
       'app': appId,
       'formatVersion': formatVersion,
@@ -289,7 +303,7 @@ class BackupService {
   }
 
   /// Kept as a compatibility API for callers from the dated-file version.
-  String autoBackupFileName(DateTime day) => liveBackupFileName;
+  String autoBackupFileName(DateTime day) => _currentLiveBackupFileName;
 
   /// Writes a copy of everything into the folder the writer chose, if any.
   ///
@@ -321,14 +335,15 @@ class BackupService {
       // good migration snapshot.
       if (!_hasValidChecksum(content)) return false;
       final checksum = (jsonDecode(content) as Map)['checksum'] as String;
+      final liveFileName = _currentLiveBackupFileName;
       if (Platform.isAndroid) {
         final previous = await _androidChannel.invokeMethod<String>(
             'readLiveBackup',
-            {'folderUri': folder, 'fileName': liveBackupFileName});
+            {'folderUri': folder, 'fileName': liveFileName});
         _assertSafeReplacement(previous, content);
         return await _androidChannel.invokeMethod<bool>('writeLiveBackup', {
               'folderUri': folder,
-              'fileName': liveBackupFileName,
+              'fileName': liveFileName,
               'content': content,
               'checksum': checksum,
             }) ??
@@ -338,11 +353,11 @@ class BackupService {
       final dir = Directory(folder);
       if (!await dir.exists()) return false;
       final target = File('${dir.path}${Platform.pathSeparator}'
-          '$liveBackupFileName');
+          '$liveFileName');
       final temporary = File('${dir.path}${Platform.pathSeparator}'
-          '.$liveBackupFileName.tmp');
+          '.$liveFileName.tmp');
       final previous = File('${dir.path}${Platform.pathSeparator}'
-          '.$liveBackupFileName.previous');
+          '.$liveFileName.previous');
       // Recover a valid snapshot if the process died after moving the old
       // target aside but before the replacement received its final name.
       if (!await target.exists() && await previous.exists()) {

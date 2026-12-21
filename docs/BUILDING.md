@@ -252,6 +252,18 @@ $env:JAVA_TOOL_OPTIONS = "-Djdk.net.unixdomain.tmpdir=C:/jtmp -Djava.net.preferI
 הקבועים במערכת. ההסבר הקודם על Git Bash מתאר את התקלה שנבדקה אז;
 הופעת אותה שגיאה אינה מוכיחה שההרצה הנוכחית נעשתה ב־Git Bash.
 
+### עדכון סביבת הבנייה — 22.12.2026
+
+מ־0.7.5 אנדרואיד נבנה עם Flutter 3.50.2, ‏Gradle 9.5.0, ‏AGP 9.3.1 ו־Kotlin
+2.4.20. Flutter הזה אינו עובד עם AGP 8.
+- דרושה Java 21 (הקיימת ב־Android Studio, בתיקייה `jbr`). ב־17 ה־lint קורס
+  על `List.removeLast`, ו־25 חדשה מדי ל־Gradle.
+- `kotlin.incremental=false`: ה־Pub Cache והפרויקט בכוננים שונים.
+- תוספים ישנים מקומפלים מול SDK 36, דרך `android/build.gradle.kts`.
+- מאחורי סינון שמחליף תעודות, מפנים את Java למאגר התעודות של Windows, בלי
+  לכבות אימות:
+  `-Djavax.net.ssl.trustStore=NUL -Djavax.net.ssl.trustStoreType=Windows-ROOT`.
+
 ## הרצת הבדיקות — פקודות
 
 ```bash

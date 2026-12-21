@@ -35,6 +35,7 @@ class FlutterWindow : public Win32Window {
       metronome_channel_;
   std::vector<unsigned char> metronome_wave_;
   std::vector<unsigned char> alert_wave_;
+  std::vector<unsigned char> cue_wave_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
