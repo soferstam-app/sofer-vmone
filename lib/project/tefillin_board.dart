@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../logic/tefillin_units.dart';
 import '../logic/tefillin_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/kod_surface.dart';
 import '../l10n/app_localizations.dart';
 
 /// The whole of a tefillin commission, drawn as the thing itself.
@@ -95,9 +96,9 @@ class TefillinBoard extends StatelessWidget {
 
     return Directionality(
       textDirection: context.l10n.textDirection,
-      child: Container(
-        color: t.paper,
-        child: ListView(
+      child: _ground(
+        t,
+        ListView(
           padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
           children: [
             _header(context, t),
@@ -116,6 +117,15 @@ class TefillinBoard extends StatelessWidget {
     );
   }
 
+  Widget _ground(SoferTokens t, Widget child) => t.blocks
+      ? Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+          child: KodPaper(
+              child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18), child: child)),
+        )
+      : ColoredBox(color: t.paper, child: child);
+
   // --- Header -------------------------------------------------------------
 
   Widget _header(BuildContext context, SoferTokens t) {
@@ -125,24 +135,33 @@ class TefillinBoard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Text(
-                projectName,
-                style: TextStyle(
-                  fontFamily: t.numeralFamily,
-                  fontSize: 21,
-                  color: t.ink,
+        // The screen above names the project already; its buttons do not leave
+        // the name room on a phone.
+        if (t.blocks)
+          Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _grouper(context, t))
+        else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Text(
+                  projectName,
+                  style: TextStyle(
+                    fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
+                    fontSize: 21,
+                    color: t.ink,
+                  ),
                 ),
               ),
-            ),
-            _grouper(context, t),
-          ],
-        ),
+              _grouper(context, t),
+            ],
+          ),
         const SizedBox(height: 6),
-        Row(
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
               ordered == null
@@ -197,6 +216,20 @@ class TefillinBoard extends StatelessWidget {
   Widget _grouper(BuildContext context, SoferTokens t) {
     Widget tab(String label, BoardGrouping value) {
       final on = grouping == value;
+      if (t.blocks) {
+        return on
+            ? KodWell(
+                onPaper: true,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                child: Text(label,
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w800)),
+              )
+            : TextButton(
+                onPressed: () => onGroupingChanged?.call(value),
+                child: Text(label));
+      }
       return InkWell(
         onTap: () => onGroupingChanged?.call(value),
         child: Container(
@@ -237,22 +270,34 @@ class TefillinBoard extends StatelessWidget {
         he: 'זוג ${next.pair} · ${TefillinUnits.sideName(next.side)} · ${TefillinUnits.names[next.parshiya - 1]}',
         en: 'Set ${next.pair} · ${next.side == TefillinSide.head ? 'Shel Rosh' : 'Shel Yad'} · ${TefillinUnits.names[next.parshiya - 1]}');
 
-    return Row(
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: 6,
       children: [
-        InkWell(
-          onTap: () => onSlotTap?.call(next),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            decoration: BoxDecoration(color: t.accent),
-            child: Text(context.l10n.pick(he: 'המשך כאן', en: 'Continue here'),
-                style: TextStyle(
-                    fontFamily: t.labelFamily, fontSize: 13, color: t.paper)),
+        if (t.blocks)
+          FilledButton(
+              onPressed: () => onSlotTap?.call(next),
+              child:
+                  Text(context.l10n.pick(he: 'המשך כאן', en: 'Continue here')))
+        else
+          InkWell(
+            onTap: () => onSlotTap?.call(next),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              decoration: BoxDecoration(color: t.accent),
+              child: Text(
+                  context.l10n.pick(he: 'המשך כאן', en: 'Continue here'),
+                  style: TextStyle(
+                      fontFamily: t.labelFamily, fontSize: 13, color: t.paper)),
+            ),
           ),
-        ),
         const SizedBox(width: 12),
         Text(where,
             style: TextStyle(
-                fontFamily: t.numeralFamily, fontSize: 14, color: t.ink)),
+                fontFamily: t.numeralFamily,
+                fontWeight: t.numeralWeight,
+                fontSize: 14,
+                color: t.ink)),
         if (next.state == SlotState.partial)
           Text(
               context.l10n.pick(
@@ -362,6 +407,7 @@ class TefillinBoard extends StatelessWidget {
             child: Text(context.l10n.pick(he: 'זוג $pair', en: 'Set $pair'),
                 style: TextStyle(
                     fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
                     fontSize: 13,
                     color: t.inkMuted)),
           ),
@@ -386,7 +432,10 @@ class TefillinBoard extends StatelessWidget {
           children: [
             Text(TefillinUnits.names[p - 1],
                 style: TextStyle(
-                    fontFamily: t.numeralFamily, fontSize: 15, color: t.ink)),
+                    fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
+                    fontSize: 15,
+                    color: t.ink)),
             const SizedBox(width: 8),
             Text(
                 context.l10n.pick(
@@ -451,10 +500,10 @@ class TefillinBoard extends StatelessWidget {
     Color text;
     switch (s.state) {
       case SlotState.done:
-        border = t.accent;
-        text = t.paper;
+        border = t.blocks ? const Color(0xFFB97C10) : t.accent;
+        text = t.onWritten;
       case SlotState.partial:
-        border = t.accent;
+        border = t.blocks ? const Color(0xFFB97C10) : t.accent;
         text = t.ink;
       case SlotState.stuck:
         border = t.caution;
@@ -482,6 +531,7 @@ class TefillinBoard extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: t.paper,
+          borderRadius: t.blocks ? BorderRadius.circular(6) : null,
           border: Border.all(
               color: border, width: s.state == SlotState.empty ? 1 : 1.4),
           // Writing runs right to left, and so does the fill.
@@ -489,7 +539,7 @@ class TefillinBoard extends StatelessWidget {
               ? LinearGradient(
                   begin: Alignment.centerRight,
                   end: Alignment.centerLeft,
-                  colors: [t.accent, t.accent, t.paper, t.paper],
+                  colors: [t.written, t.written, t.paper, t.paper],
                   stops: [0, fraction, fraction, 1],
                 )
               : null,
@@ -541,7 +591,7 @@ class TefillinBoard extends StatelessWidget {
                 ? LinearGradient(
                     begin: Alignment.centerRight,
                     end: Alignment.centerLeft,
-                    colors: [t.accent, t.accent, t.paper, t.paper],
+                    colors: [t.written, t.written, t.paper, t.paper],
                     stops: [0, filled, filled, 1],
                   )
                 : null,
@@ -556,9 +606,9 @@ class TefillinBoard extends StatelessWidget {
         Wrap(spacing: 20, runSpacing: 8, children: [
           item(box(line: t.rule),
               context.l10n.pick(he: 'טרם נכתב', en: 'Not started')),
-          item(box(line: t.accent, filled: 0.55),
+          item(box(line: t.written, filled: 0.55),
               context.l10n.pick(he: 'בכתיבה', en: 'In progress')),
-          item(box(line: t.accent, filled: 1),
+          item(box(line: t.written, filled: 1),
               context.l10n.pick(he: 'נכתב', en: 'Written')),
           item(box(line: t.caution),
               context.l10n.pick(he: 'ממתין לתיקון', en: 'Awaiting Correction')),
@@ -641,7 +691,10 @@ class TefillinShareHelp extends StatelessWidget {
         title: Text(
             context.l10n
                 .pick(he: 'כמה שווה כל פרשייה', en: 'Parashah equivalents'),
-            style: TextStyle(fontFamily: t.numeralFamily, color: t.ink)),
+            style: TextStyle(
+                fontFamily: t.numeralFamily,
+                fontWeight: t.numeralWeight,
+                color: t.ink)),
         content: SizedBox(
           width: 420,
           child: Column(

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../logic/entry_builder.dart';
+import '../logic/hebrew_clock.dart';
 import '../logic/id_generator.dart';
 import '../logic/production_calculator.dart';
 import '../logic/session_logic.dart';
@@ -17,6 +18,7 @@ import 'entry_draft.dart';
 /// Transient fields live in the journal row until storage accepts the save.
 class JournalInlineEditor extends StatefulWidget {
   final DateTime day;
+  final DayStart dayStart;
   final JournalEntry? entry;
   final List<Project> projects;
   final List<WorkSession> history;
@@ -28,6 +30,7 @@ class JournalInlineEditor extends StatefulWidget {
   const JournalInlineEditor({
     super.key,
     required this.day,
+    this.dayStart = DayStart.midnight,
     this.entry,
     required this.projects,
     required this.history,
@@ -55,6 +58,15 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
   late final String _entryId;
   bool _recordTime = false;
   bool _saving = false;
+
+  /// Hours of the clock rather than a length. Both say how long; only the
+  /// hours say when.
+  bool _byClock = false;
+  TimeOfDay _clockFrom = const TimeOfDay(hour: 9, minute: 0);
+  TimeOfDay _clockTo = const TimeOfDay(hour: 10, minute: 0);
+  late final bool _initialByClock;
+  late final TimeOfDay _initialFrom;
+  late final TimeOfDay _initialTo;
   String? _error;
   String _mode = 'set';
 
@@ -87,6 +99,19 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
         : slices.first.entryId ?? IdGenerator.generate();
     _mode = first?.tefillinType ?? 'set';
     _initialOutput = _output;
+    final hours = entry?.hours;
+    if (hours != null && hours.isKnown) {
+      _clockFrom = TimeOfDay.fromDateTime(hours.entered);
+      _clockTo = TimeOfDay.fromDateTime(hours.left);
+      // What the timer measured holds its seconds and its breaks. It is shown
+      // as the length it is, and becomes two plain hours only when asked.
+      _byClock = hours.complete &&
+          hours.ranges.length == 1 &&
+          slices.every((s) => s.isManual);
+    }
+    _initialByClock = _byClock;
+    _initialFrom = _clockFrom;
+    _initialTo = _clockTo;
   }
 
   List<String> get _output => [
@@ -133,6 +158,48 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
         sessions.first.endLine == 0;
   }
 
+  bool get _timeChanged {
+    final entry = widget.entry;
+    if (entry == null) return true;
+    if (_recordTime != entry.timeRecorded) return true;
+    if (!_recordTime) return false;
+    if (_byClock != _initialByClock) return true;
+    return _byClock
+        ? _clockFrom != _initialFrom || _clockTo != _initialTo
+        : _minutes.text != _initialMinutes;
+  }
+
+  ({DateTime start, DateTime end}) get _clockRange =>
+      WritingJournalLogic.clockRange(widget.day, widget.dayStart,
+          fromHour: _clockFrom.hour,
+          fromMinute: _clockFrom.minute,
+          toHour: _clockTo.hour,
+          toMinute: _clockTo.minute);
+
+  /// The minutes as typed, or why they cannot be used.
+  double? _checkedMinutes() {
+    if (!_recordTime) return null;
+    if (_byClock) {
+      if (_clockFrom == _clockTo) {
+        throw FormatException(context.l10n.pick(
+            he: 'שעת הסיום זהה לשעת ההתחלה',
+            en: 'The end time is the same as the start time',
+            yi: 'די ענדיק־שעה איז די זעלבע ווי די אָנהייב־שעה'));
+      }
+      return null;
+    }
+    final minutes = double.tryParse(_minutes.text.trim());
+    if (minutes == null ||
+        !minutes.isFinite ||
+        minutes < 0 ||
+        minutes > 7 * 24 * 60) {
+      throw FormatException(context.l10n.pick(
+          he: 'יש להזין זמן תקין בדקות (עד שבוע)',
+          en: 'Enter valid minutes (up to one week)'));
+    }
+    return minutes;
+  }
+
   Future<void> _save() async {
     if (_saving || (_project == null && widget.entry == null)) return;
     setState(() {
@@ -140,24 +207,25 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
       _error = null;
     });
     try {
-      final parsedMinutes = double.tryParse(_minutes.text.trim());
-      if (_recordTime &&
-          (parsedMinutes == null ||
-              !parsedMinutes.isFinite ||
-              parsedMinutes < 0 ||
-              parsedMinutes > 7 * 24 * 60)) {
-        throw FormatException(context.l10n.pick(
-            he: 'יש להזין זמן תקין בדקות (עד שבוע)',
-            en: 'Enter valid minutes (up to one week)'));
-      }
-      final duration = _recordTime
-          ? Duration(milliseconds: (parsedMinutes! * 60000).round())
-          : Duration.zero;
+      final parsedMinutes = _checkedMinutes();
+      final timeChanged = _timeChanged;
+      // Two hours just stated, as against a length, or hours left as they were.
+      final clock = _recordTime && _byClock && timeChanged ? _clockRange : null;
+      final duration = clock != null
+          ? clock.end.difference(clock.start)
+          : !_recordTime
+              ? Duration.zero
+              : !timeChanged
+                  ? widget.entry!.duration
+                  : Duration(milliseconds: (parsedMinutes! * 60000).round());
       final entry = widget.entry;
       final original = entry?.sessions ?? const <WorkSession>[];
-      final start = original.isEmpty
-          ? DateTime(widget.day.year, widget.day.month, widget.day.day, 12)
-          : original.first.startTime;
+      final start = clock?.start ??
+          (original.isEmpty
+              ? DateTime(widget.day.year, widget.day.month, widget.day.day, 12)
+              : original.first.startTime);
+      final hoursKnown = clock != null ||
+          (!timeChanged && original.every((s) => s.timeOfDayKnown));
       final outputChanged = entry == null ||
           List.generate(_output.length, (i) => _output[i] != _initialOutput[i])
               .any((v) => v);
@@ -172,7 +240,7 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
               statedDate: widget.day,
               isManual: true,
               timeRecorded: _recordTime,
-              timeOfDayKnown: false,
+              timeOfDayKnown: hoursKnown,
               entryId: _entryId,
               pageFrom: _from.text,
               pageTo: _to.text,
@@ -195,10 +263,7 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
         }
       }
       var replacements = built?.sessions ?? original;
-      final timeChanged = entry != null &&
-          (_recordTime != entry.timeRecorded ||
-              _minutes.text != _initialMinutes);
-      if (built == null && timeChanged) {
+      if (built == null && entry != null && timeChanged) {
         final measured = original.fold<int>(
             0,
             (sum, s) =>
@@ -225,7 +290,7 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
                       startTime: ranges[i].start,
                       endTime: ranges[i].end,
                       timeRecorded: _recordTime,
-                      timeOfDayKnown: false)
+                      timeOfDayKnown: hoursKnown)
                   .toJson(),
               'dayRule': null,
               'workingDateAtEntry': widget.day.toIso8601String(),
@@ -239,6 +304,22 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
       replacements = [
         for (final s in replacements) _withOriginalIdentity(s, original, used)
       ];
+      if (clock != null) {
+        replacements = [
+          for (final s in replacements)
+            s.copyWith(extraFields: {
+              ...s.extraFields,
+              WritingTimeline.key: [
+                WritingSpan(s.startTime, s.endTime, s.duration.inMilliseconds)
+                    .toJson()
+              ]
+            })
+        ];
+      } else if (built != null && original.isNotEmpty && !timeChanged) {
+        // Correcting what was written does not change when it was written.
+        replacements = WritingTimeline.allocate(
+            replacements, [for (final s in original) ...WritingTimeline.of(s)]);
+      }
       final next = [
         for (final old in original)
           if (!used.contains(old.id)) old.copyWith(isDeleted: true),
@@ -319,6 +400,86 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
                   labelText: context.l10n.pick(he: he, en: en, yi: yi),
                   border: const OutlineInputBorder())));
 
+  List<Widget> _timeFields() {
+    final l10n = context.l10n;
+    String clock(TimeOfDay time) => '${time.hour.toString().padLeft(2, '0')}:'
+        '${time.minute.toString().padLeft(2, '0')}';
+    final nextDay = _clockTo.isBefore(_clockFrom);
+    return [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(
+                value: false,
+                label:
+                    Text(l10n.pick(he: 'משך', en: 'Duration', yi: 'געדויער'))),
+            ButtonSegment(
+                value: true,
+                label: Text(l10n.pick(
+                    he: 'משעה עד שעה',
+                    en: 'Start and end',
+                    yi: 'פֿון ווען ביז ווען'))),
+          ],
+          selected: {_byClock},
+          onSelectionChanged: (v) => setState(() => _byClock = v.first),
+        ),
+      ),
+      const SizedBox(height: 10),
+      if (!_byClock)
+        Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _field(_minutes, 'זמן בדקות', 'Minutes', 'צייט אין מינוט'))
+      else ...[
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton(
+              key: const ValueKey('journal-from-hour'),
+              onPressed: () => _pickClock(isStart: true),
+              child: Text(l10n.pick(
+                  he: 'משעה ${clock(_clockFrom)}',
+                  en: 'From ${clock(_clockFrom)}',
+                  yi: 'פֿון ${clock(_clockFrom)}'))),
+          OutlinedButton(
+              key: const ValueKey('journal-to-hour'),
+              onPressed: () => _pickClock(isStart: false),
+              child: Text(l10n.pick(
+                  he: 'עד שעה ${clock(_clockTo)}',
+                  en: 'To ${clock(_clockTo)}',
+                  yi: 'ביז ${clock(_clockTo)}'))),
+        ]),
+        if (nextDay)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(l10n.pick(
+                he: 'הסיום אחרי חצות',
+                en: 'Ends after midnight',
+                yi: 'ענדיקט זיך נאָך חצות')),
+          ),
+      ],
+    ];
+  }
+
+  Future<void> _pickClock({required bool isStart}) async {
+    final l10n = context.l10n;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: isStart ? _clockFrom : _clockTo,
+      helpText: isStart
+          ? l10n.pick(he: 'שעת התחלה', en: 'Start time')
+          : l10n.pick(he: 'שעת סיום', en: 'End time'),
+      cancelText: l10n.cancel,
+      confirmText: l10n.confirm,
+      builder: (pickerContext, child) => MediaQuery(
+        data:
+            MediaQuery.of(pickerContext).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => isStart ? _clockFrom = picked : _clockTo = picked);
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(12),
@@ -393,8 +554,7 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
                     title: Text(context.l10n.pick(
                         he: 'כולל זמן כתיבה', en: 'Include writing time')),
                     onChanged: (v) => setState(() => _recordTime = v ?? false)),
-                if (_recordTime)
-                  _field(_minutes, 'זמן בדקות', 'Minutes', 'צייט אין מינוט'),
+                if (_recordTime) ..._timeFields(),
                 const SizedBox(height: 8),
                 TextField(
                     controller: _notes,
@@ -414,16 +574,7 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
                   OutlinedButton(
                       onPressed: () async {
                         try {
-                          final minutes = double.tryParse(_minutes.text.trim());
-                          if (_recordTime &&
-                              (minutes == null ||
-                                  !minutes.isFinite ||
-                                  minutes < 0 ||
-                                  minutes > 7 * 24 * 60)) {
-                            throw FormatException(context.l10n.pick(
-                                he: 'יש להזין זמן תקין בדקות (עד שבוע)',
-                                en: 'Enter valid minutes (up to one week)'));
-                          }
+                          final minutes = _checkedMinutes();
                           await widget.onFullForm(
                               widget.entry == null && _project != null
                                   ? EntryDraft(
@@ -432,6 +583,9 @@ class _JournalInlineEditorState extends State<JournalInlineEditor> {
                                       isManual: true,
                                       date: widget.day,
                                       includeTime: _recordTime,
+                                      byDuration: !_byClock,
+                                      startTime: _clockFrom,
+                                      endTime: _clockTo,
                                       worked: Duration(
                                           milliseconds: _recordTime
                                               ? ((minutes ?? 0) * 60000).round()

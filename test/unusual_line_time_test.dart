@@ -113,7 +113,7 @@ void main() {
           tester,
           theme == AppTheme.modern
               ? find.text('יציאה')
-              : find.byIcon(Icons.stop));
+              : find.text('סיים'));
       await tester.pumpAndSettle();
       expect(find.text('זמן שורה חריג'), findsOneWidget);
       await tap(tester, find.text('התחל מדידה מחדש'));

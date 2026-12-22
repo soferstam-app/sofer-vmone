@@ -240,11 +240,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
       appBar: AppBar(
         title: Text(context.l10n.pick(he: 'הזמנות', en: 'Orders')),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(),
-        icon: const Icon(Icons.add),
-        label: Text(context.l10n.pick(he: 'הזמנה חדשה', en: 'New order')),
-      ),
+      floatingActionButton: SoferAddButton(
+          onPressed: () => _edit(),
+          label: context.l10n.pick(he: 'הזמנה חדשה', en: 'New order')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : SoferPage(
@@ -287,6 +285,16 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final supplied = visible
         .where((o) => o.status != OrderStatus.cancelled && o.isFullySupplied)
         .length;
+    if (SoferTokens.of(context).blocks) {
+      return SoferPanel(
+        child: Column(children: [
+          SoferStatRow(context.l10n.pick(he: 'פתוחות', en: 'Open'), '$open'),
+          SoferStatRow(
+              context.l10n.pick(he: 'סופקו', en: 'Supplied'), '$supplied',
+              last: true),
+        ]),
+      );
+    }
     return SoferPanel(
       child: Row(
         children: [
@@ -294,9 +302,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
             child: SoferStatRow(
               context.l10n.pick(he: 'פתוחות', en: 'Open'),
               '$open',
-              last: false,
+              last: true,
             ),
           ),
+          const SizedBox(width: 28),
           Expanded(
             child: SoferStatRow(
               context.l10n.pick(he: 'סופקו', en: 'Supplied'),
@@ -319,7 +328,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         IconButton(
           tooltip: context.l10n.pick(he: 'חודש קודם', en: 'Previous month'),
           onPressed: _allMonths ? null : () => _moveMonth(-1),
-          icon: const Icon(Icons.chevron_right),
+          icon: const Icon(Icons.chevron_left),
         ),
         Expanded(
           child: OutlinedButton.icon(
@@ -331,7 +340,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         IconButton(
           tooltip: context.l10n.pick(he: 'חודש הבא', en: 'Next month'),
           onPressed: _allMonths ? null : () => _moveMonth(1),
-          icon: const Icon(Icons.chevron_left),
+          icon: const Icon(Icons.chevron_right),
         ),
       ],
     );
@@ -366,7 +375,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
         onTap: () => _edit(existing: order),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+          padding: tokens.blocks
+              ? const EdgeInsets.symmetric(horizontal: 14, vertical: 12)
+              : const EdgeInsets.fromLTRB(14, 12, 8, 12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -381,6 +392,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             order.customerName,
                             style: TextStyle(
                               fontFamily: tokens.numeralFamily,
+                              fontWeight: tokens.numeralWeight,
                               fontSize: 18,
                               color: tokens.ink,
                             ),
@@ -786,6 +798,11 @@ class _OrderEditorDialogState extends State<OrderEditorDialog> {
     );
   }
 
+  /// A date broken over three lines makes a tower of the button.
+  Widget _oneLine(Text label) => SoferTokens.of(context).blocks
+      ? FittedBox(fit: BoxFit.scaleDown, child: label)
+      : label;
+
   @override
   Widget build(BuildContext context) {
     final existing = widget.existing;
@@ -848,10 +865,18 @@ class _OrderEditorDialogState extends State<OrderEditorDialog> {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: _pickDate,
-                      icon: const Icon(Icons.event),
-                      label: Text(_deliveryLabel(context.l10n, _dueDate,
+                      style: SoferTokens.of(context).blocks
+                          ? const ButtonStyle(
+                              padding: WidgetStatePropertyAll(
+                                  EdgeInsets.symmetric(horizontal: 8)))
+                          : null,
+                      icon: SoferTokens.of(context).blocks
+                          ? null
+                          : const Icon(Icons.event),
+                      label: _oneLine(Text(_deliveryLabel(
+                          context.l10n, _dueDate,
                           monthOnly: _dueMonthOnly,
-                          showGregorian: widget.useGregorianDates)),
+                          showGregorian: widget.useGregorianDates))),
                     ),
                   ),
                   const SizedBox(width: 8),

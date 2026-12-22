@@ -98,8 +98,8 @@ Widget seferProgressGrid(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            SoferTokens.of(context).accent,
-                            SoferTokens.of(context).accent,
+                            SoferTokens.of(context).written,
+                            SoferTokens.of(context).written,
                             SoferTokens.of(context).paper,
                             SoferTokens.of(context).paper,
                           ],

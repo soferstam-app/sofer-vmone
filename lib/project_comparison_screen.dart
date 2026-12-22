@@ -62,8 +62,12 @@ class ProjectComparisonScreen extends StatelessWidget {
             ),
           ),
         const SoferRule(strong: true),
-        for (var i = 0; i < ranked.length; i++)
-          _ruledRow(context, ranked[i], i + 1, top),
+        SoferSheet(
+          child: Column(children: [
+            for (var i = 0; i < ranked.length; i++)
+              _ruledRow(context, ranked[i], i + 1, top),
+          ]),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
           child: Text(
@@ -104,6 +108,7 @@ class ProjectComparisonScreen extends StatelessWidget {
                 child: Text("$rank",
                     style: TextStyle(
                         fontFamily: t.numeralFamily,
+                        fontWeight: t.numeralWeight,
                         fontSize: 15,
                         color: t.inkFaint)),
               ),
@@ -111,6 +116,7 @@ class ProjectComparisonScreen extends StatelessWidget {
                 child: Text(p.project.name,
                     style: TextStyle(
                         fontFamily: t.numeralFamily,
+                        fontWeight: t.numeralWeight,
                         fontSize: 18,
                         color: t.ink)),
               ),
@@ -118,6 +124,7 @@ class ProjectComparisonScreen extends StatelessWidget {
                 rate == null ? "—" : formatMoney(rate, p.project.currency),
                 style: TextStyle(
                     fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
                     fontSize: 23,
                     color: rank == 1 && rate != null ? t.accent : t.ink),
               ),

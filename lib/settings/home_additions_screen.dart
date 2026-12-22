@@ -341,7 +341,8 @@ class _HomeAdditionsScreenState extends State<HomeAdditionsScreen> {
                     ),
                   if (VoiceMicrophone.supported &&
                       !ScribeRoomRuntime.isRoomMode)
-                    ListTile(
+                    SoferSheetTile(
+                        child: ListTile(
                       leading: const Icon(Icons.mic_none),
                       title: Text(context.l10n.pick(
                           he: 'פקודות קוליות אופליין (ניסוי)',
@@ -349,7 +350,7 @@ class _HomeAdditionsScreenState extends State<HomeAdditionsScreen> {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(MaterialPageRoute(
                           builder: (_) => const VoiceCommandsScreen())),
-                    ),
+                    )),
                   _addition(
                     title: context.l10n.pick(
                         he: 'לשאול כמה זמן ההפסקה',

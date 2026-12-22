@@ -79,7 +79,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
 
     return Scaffold(
-      backgroundColor: t.paper,
+      backgroundColor: t.blocks ? Colors.transparent : t.paper,
       body: SafeArea(
         child: Shortcuts(
           shortcuts: const {

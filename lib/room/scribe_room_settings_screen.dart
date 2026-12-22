@@ -5,6 +5,7 @@ import '../l10n/app_localizations.dart';
 import '../logic/save_user_file.dart';
 import '../storage_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/sofer_widgets.dart';
 import '../widgets/feedback.dart';
 import 'room_models.dart';
 import 'scribe_room_backup.dart';
@@ -139,8 +140,7 @@ class _ScribeRoomSettingsScreenState extends State<ScribeRoomSettingsScreen> {
       context: context,
       barrierDismissible: false,
       builder: (_) => _EnableRoomDialog(
-        initialPrimaryName:
-            primaryDefault.isEmpty ? '' : primaryDefault,
+        initialPrimaryName: primaryDefault.isEmpty ? '' : primaryDefault,
       ),
     );
     if (names == null || !mounted) return;
@@ -238,11 +238,11 @@ class _ScribeRoomSettingsScreenState extends State<ScribeRoomSettingsScreen> {
   Future<void> _addProfile() async {
     if (_busy || !ScribeRoomRuntime.isPrimary) return;
     final name = await _askName(
-      title: context.l10n.pick(
-          he: 'הוספת סופר', en: 'Add scribe', yi: 'צולייגן אַ סופר'),
+      title: context.l10n
+          .pick(he: 'הוספת סופר', en: 'Add scribe', yi: 'צולייגן אַ סופר'),
       confirmLabel: context.l10n.pick(he: 'הוסף', en: 'Add', yi: 'צולייגן'),
-      hint: context.l10n.pick(
-          he: 'שם הסופר', en: 'Scribe name', yi: 'סופר־נאָמען'),
+      hint: context.l10n
+          .pick(he: 'שם הסופר', en: 'Scribe name', yi: 'סופר־נאָמען'),
     );
     if (name == null) return;
     setState(() => _busy = true);
@@ -337,8 +337,8 @@ class _ScribeRoomSettingsScreenState extends State<ScribeRoomSettingsScreen> {
     final t = SoferTokens.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(context.l10n.pick(
-            he: 'חדר סופרים', en: 'Scribe Room', yi: 'חדר סופרים')),
+        title: Text(context.l10n
+            .pick(he: 'חדר סופרים', en: 'Scribe Room', yi: 'חדר סופרים')),
       ),
       body: FutureBuilder<ScribeRoomConfig>(
         future: _configFuture,
@@ -360,8 +360,10 @@ class _ScribeRoomSettingsScreenState extends State<ScribeRoomSettingsScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           _primaryId = config.primaryId;
-          if (!config.enabled) return _disabledBody(context, t);
-          return _enabledBody(context, t, config);
+          final body = config.enabled
+              ? _enabledBody(context, t, config)
+              : _disabledBody(context, t);
+          return t.blocks ? SoferPage(child: body) : body;
         },
       ),
     );
@@ -620,11 +622,14 @@ class _ScribeRoomSettingsScreenState extends State<ScribeRoomSettingsScreen> {
                 ),
               ),
               if (isRoomPrimary)
-                _badge(context, t, context.l10n.pick(
-                    he: 'ראשי', en: 'Primary', yi: 'הויפּט')),
+                _badge(context, t,
+                    context.l10n.pick(he: 'ראשי', en: 'Primary', yi: 'הויפּט')),
               if (paused)
-                _badge(context, t, context.l10n.pick(
-                    he: 'מושהה', en: 'Paused', yi: 'אָפּגעשטעלט')),
+                _badge(
+                    context,
+                    t,
+                    context.l10n
+                        .pick(he: 'מושהה', en: 'Paused', yi: 'אָפּגעשטעלט')),
             ],
           ),
           const SizedBox(height: 8),
@@ -637,8 +642,8 @@ class _ScribeRoomSettingsScreenState extends State<ScribeRoomSettingsScreen> {
                 OutlinedButton.icon(
                   onPressed: _busy ? null : () => _renameProfile(profile),
                   icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: Text(context.l10n.pick(
-                      he: 'שנה שם', en: 'Rename', yi: 'ענדערן נאָמען')),
+                  label: Text(context.l10n
+                      .pick(he: 'שנה שם', en: 'Rename', yi: 'ענדערן נאָמען')),
                 ),
                 if (!isRoomPrimary)
                   OutlinedButton.icon(
@@ -654,9 +659,8 @@ class _ScribeRoomSettingsScreenState extends State<ScribeRoomSettingsScreen> {
                 if (!isRoomPrimary)
                   Switch(
                     value: profile.autoOpen,
-                    onChanged: _busy
-                        ? null
-                        : (value) => _setAutoOpen(profile, value),
+                    onChanged:
+                        _busy ? null : (value) => _setAutoOpen(profile, value),
                   ),
                 if (!isRoomPrimary)
                   Text(
@@ -779,11 +783,13 @@ class _EnableRoomDialogState extends State<_EnableRoomDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(context.l10n.pick(
-                he: 'הסופר הראשי מנהל את החדר בלבד; כל סופר יקבל מסד נתונים נפרד וההגדרות האישיות שלו יישמרו בנפרד. אפשר להוסיף סופרים גם אחר כך.',
-                en: 'The primary scribe only manages the room; every scribe gets a separate database and personal settings. More scribes can be added later.',
-                yi: 'דער הויפּט־סופר פֿירט נאָר דעם חדר; יעדער סופר באַקומט אַ באַזונדערע דאַטנבאַזע און זײַנע פּערזענלעכע אײַנשטעלונגען. מער סופרים קען מען שפּעטער צולייגן.',
-              ), style: const TextStyle(height: 1.5)),
+              Text(
+                  context.l10n.pick(
+                    he: 'הסופר הראשי מנהל את החדר בלבד; כל סופר יקבל מסד נתונים נפרד וההגדרות האישיות שלו יישמרו בנפרד. אפשר להוסיף סופרים גם אחר כך.',
+                    en: 'The primary scribe only manages the room; every scribe gets a separate database and personal settings. More scribes can be added later.',
+                    yi: 'דער הויפּט־סופר פֿירט נאָר דעם חדר; יעדער סופר באַקומט אַ באַזונדערע דאַטנבאַזע און זײַנע פּערזענלעכע אײַנשטעלונגען. מער סופרים קען מען שפּעטער צולייגן.',
+                  ),
+                  style: const TextStyle(height: 1.5)),
               const SizedBox(height: 14),
               TextField(
                 key: const ValueKey('scribe-room-primary-name'),
@@ -814,8 +820,8 @@ class _EnableRoomDialogState extends State<_EnableRoomDialog> {
                     ),
                     IconButton(
                       onPressed: () => _removeField(i),
-                      tooltip: context.l10n.pick(
-                          he: 'הסר', en: 'Remove', yi: 'אַראָפּנעמען'),
+                      tooltip: context.l10n
+                          .pick(he: 'הסר', en: 'Remove', yi: 'אַראָפּנעמען'),
                       icon: const Icon(Icons.close),
                     ),
                   ],

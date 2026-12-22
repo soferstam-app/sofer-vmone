@@ -75,6 +75,10 @@ android {
 
     buildTypes {
         release {
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             // The real key when it is there, the debug key when it is not, so
             // test builds keep working before the key exists. Which of the two
             // was used is stated at the end of every release build: a build that

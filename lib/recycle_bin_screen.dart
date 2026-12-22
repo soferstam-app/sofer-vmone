@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'models.dart';
 import 'storage_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/sofer_widgets.dart';
 import 'widgets/feedback.dart';
 import 'widgets/confirm.dart';
 import 'l10n/app_localizations.dart';
@@ -260,29 +261,37 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                   _deletedSessions.isEmpty &&
                   _ledgerItems().isEmpty
               ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.delete_outline,
-                          size: 64, color: SoferTokens.of(context).inkMuted),
-                      SizedBox(height: 16),
-                      Text(
-                          context.l10n.pick(
-                              he: "סל המחזור ריק", en: "Recycle Bin is empty"),
-                          style: TextStyle(
-                              fontSize: 18,
-                              color: SoferTokens.of(context).inkMuted)),
-                      Text(
-                          context.l10n.pick(
-                              he:
-                                  "פרויקטים, כתיבה, הזמנות, הגהות, הוצאות ותשלומים שנמחקו ב-30 הימים האחרונים יופיעו כאן",
-                              en:
-                                  "Projects, writing, orders, proofreading, expenses and payments deleted in the last 30 days will appear here"),
-                          style: TextStyle(
-                              fontSize: 12,
-                              color: SoferTokens.of(context).inkMuted)),
-                    ],
-                  ),
+                  child: Padding(
+                      padding: EdgeInsets.symmetric(
+                          horizontal: SoferTokens.of(context).blocks ? 24 : 0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.delete_outline,
+                              size: 64,
+                              color: SoferTokens.of(context).inkMuted),
+                          SizedBox(height: 16),
+                          Text(
+                              context.l10n.pick(
+                                  he: "סל המחזור ריק",
+                                  en: "Recycle Bin is empty"),
+                              style: TextStyle(
+                                  fontSize: 18,
+                                  color: SoferTokens.of(context).inkMuted)),
+                          Text(
+                              context.l10n.pick(
+                                  he:
+                                      "פרויקטים, כתיבה, הזמנות, הגהות, הוצאות ותשלומים שנמחקו ב-30 הימים האחרונים יופיעו כאן",
+                                  en:
+                                      "Projects, writing, orders, proofreading, expenses and payments deleted in the last 30 days will appear here"),
+                              textAlign: SoferTokens.of(context).blocks
+                                  ? TextAlign.center
+                                  : null,
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: SoferTokens.of(context).inkMuted)),
+                        ],
+                      )),
                 )
               : ListView.builder(
                   itemCount: _deletedProjects.length +
@@ -338,9 +347,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                     // The countdown is the point of this screen, so in the
                     // ruled themes it is the figure and the name is the label.
                     if (t.isRules) {
-                      return Container(
-                        decoration: BoxDecoration(
-                            border: Border(bottom: BorderSide(color: t.rule))),
+                      return SoferListRow(
                         padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                         child: Row(
                           children: [
@@ -351,6 +358,7 @@ class _RecycleBinScreenState extends State<RecycleBinScreen> {
                                   Text(p.name,
                                       style: TextStyle(
                                           fontFamily: t.numeralFamily,
+                                          fontWeight: t.numeralWeight,
                                           fontSize: 17,
                                           color: t.ink)),
                                   const SizedBox(height: 2),

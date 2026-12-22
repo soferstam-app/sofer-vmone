@@ -26,6 +26,10 @@ class ThemeController extends ChangeNotifier {
 
   AppTheme _choice = AppTheme.modern;
   bool _autoNight = false;
+
+  /// The time the night is judged by; a test can make it night.
+  @visibleForTesting
+  DateTime Function() clock = DateTime.now;
   Brightness _systemBrightness = Brightness.light;
   Timer? _nightWatch;
   bool _loaded = false;
@@ -49,14 +53,22 @@ class ThemeController extends ChangeNotifier {
   /// nightfall: a different app, not a darker one.
   AppTheme get effective {
     if (!nightByClock) return _choice;
-    return _choice == AppTheme.modern ? AppTheme.modern : AppTheme.layla;
+    return switch (_choice) {
+      AppTheme.modern || AppTheme.kod => _choice,
+      _ => AppTheme.layla,
+    };
   }
 
   /// Modern carries its night in its brightness rather than in a second theme,
   /// so the switch has to reach it that way.
-  Brightness get _brightness => nightByClock && _choice == AppTheme.modern
-      ? Brightness.dark
-      : _systemBrightness;
+  ///
+  /// The card has a night of its own too, but only by the clock: a dark desktop
+  /// says nothing about the lamp on the writer's table.
+  Brightness get _brightness => switch (_choice) {
+        AppTheme.modern => nightByClock ? Brightness.dark : _systemBrightness,
+        AppTheme.kod => nightByClock ? Brightness.dark : Brightness.light,
+        _ => _systemBrightness,
+      };
 
   ThemeData get themeData =>
       AppThemeBuilder.build(effective, system: _brightness);
@@ -98,7 +110,7 @@ class ThemeController extends ChangeNotifier {
   /// Night runs from nightfall until dawn, so the small hours count as night
   /// rather than as an early morning.
   bool _isAfterNightfall() {
-    final now = DateTime.now();
+    final now = clock();
     final nightfall = HebrewClock.nightfall(now);
     final dawn = HebrewClock.dawn(now);
     if (nightfall == null || dawn == null) return false;

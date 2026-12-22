@@ -173,6 +173,7 @@ class _ShortcutsScreenState extends State<ShortcutsScreen> {
                                   Text(_actionLabel(action),
                                       style: TextStyle(
                                           fontFamily: t.numeralFamily,
+                                          fontWeight: t.numeralWeight,
                                           fontSize: 17,
                                           color: t.ink)),
                                   const SizedBox(height: 3),

@@ -114,7 +114,8 @@ void main() {
   });
 
   for (final theme in AppTheme.values) {
-    for (final manual in [true, false]) {
+    // The card asks one question at a time; entry_steps_test covers it.
+    for (final manual in theme == AppTheme.kod ? <bool>[] : [true, false]) {
       testWidgets(
           'continue the same set after a whole Parashah: ${theme.name}, manual=$manual',
           (tester) async {

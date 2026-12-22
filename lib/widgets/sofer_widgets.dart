@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/kod_look.dart';
+import 'kod_actions.dart';
+import 'kod_surface.dart';
 
 /// The pieces every screen is built from.
 ///
@@ -46,6 +49,15 @@ class SoferPanel extends StatelessWidget {
       );
     }
 
+    if (t.blocks) {
+      return Padding(
+        padding: margin == EdgeInsets.zero
+            ? const EdgeInsets.fromLTRB(18, 0, 18, 16)
+            : margin,
+        child: KodPaper(padding: padding, child: child),
+      );
+    }
+
     return Container(
       margin: margin,
       decoration: BoxDecoration(
@@ -86,13 +98,14 @@ class SoferStatRow extends StatelessWidget {
     final t = SoferTokens.of(context);
     final labelStyle = TextStyle(
       fontFamily: t.labelFamily,
-      fontSize: 13,
+      fontSize: t.blocks ? 16 : 13,
       color: t.inkMuted,
       fontWeight: t.isCards ? FontWeight.bold : FontWeight.normal,
     );
     final valueStyle = TextStyle(
       fontFamily: t.numeralFamily,
       fontSize: t.isRules ? 20 : 15,
+      fontWeight: t.blocks ? FontWeight.w700 : null,
       color: emphasise ? t.accent : t.ink,
     );
 
@@ -140,10 +153,19 @@ class SoferSectionTitle extends StatelessWidget {
         text,
         style: TextStyle(
           fontFamily: t.labelFamily,
-          fontSize: 12,
-          letterSpacing: t.isRules ? 1.5 : 0,
-          fontWeight: t.isCards ? FontWeight.bold : FontWeight.normal,
-          color: t.isCards ? t.accent : t.inkMuted,
+          fontSize: t.blocks ? 19 : 12,
+          shadows: t.blocks ? KodLook.of(context).pressedInk : null,
+          letterSpacing: t.isRules && !t.blocks ? 1.5 : 0,
+          fontWeight: t.blocks
+              ? FontWeight.w800
+              : t.isCards
+                  ? FontWeight.bold
+                  : FontWeight.normal,
+          color: t.isCards
+              ? t.accent
+              : t.blocks
+                  ? t.ink
+                  : t.inkMuted,
         ),
       ),
     );
@@ -181,7 +203,8 @@ class SoferNumber extends StatelessWidget {
             fontSize: size,
             height: 1,
             // The serif reads as heavy already; bolding it muddies the shapes.
-            fontWeight: t.isRules ? FontWeight.w400 : FontWeight.bold,
+            fontWeight:
+                t.isRules && !t.blocks ? FontWeight.w400 : FontWeight.bold,
             letterSpacing: t.isRules ? -1 : 0,
             color: emphasise ? t.accent : t.ink,
           ),
@@ -225,6 +248,8 @@ class SoferProgress extends StatelessWidget {
       );
     }
 
+    if (t.blocks) return KodTrack(fraction);
+
     // Laid out by flex rather than by a LayoutBuilder. A LayoutBuilder reports
     // no intrinsic height, and this bar sits inside columns whose height has to
     // be measurable — a bar that cannot be measured made the whole page
@@ -234,7 +259,9 @@ class SoferProgress extends StatelessWidget {
     final filled = (fraction * scale).round().clamp(4, scale);
     return SizedBox(
       height: 3,
-      child: Row(children: [
+      // Stretched: a box with no child of its own is otherwise zero high, and
+      // the bar was never drawn.
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(flex: filled, child: ColoredBox(color: t.accent)),
         if (filled < scale)
           Expanded(flex: scale - filled, child: ColoredBox(color: t.rule)),
@@ -281,7 +308,9 @@ class SoferUnitGrid extends StatelessWidget {
         final isDone = i < filled;
         return Container(
           decoration: BoxDecoration(
-            color: isDone ? t.accent : Colors.transparent,
+            color: isDone
+                ? (t.blocks ? const Color(0xFFFFC94B) : t.accent)
+                : Colors.transparent,
             border: isDone ? null : Border.all(color: t.rule),
             borderRadius: BorderRadius.circular(t.isCards ? 2 : 0),
           ),
@@ -402,6 +431,19 @@ class SoferRule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = SoferTokens.of(context);
+    if (t.blocks) {
+      // Areas lie on sheets of their own here; only the space is left.
+      if (strong) return const SizedBox(height: 12);
+      // A groove in the card: dark, with light on its lower lip.
+      final look = KodLook.of(context);
+      return Container(
+        height: 1.6,
+        decoration: BoxDecoration(
+          color: look.rule,
+          boxShadow: [BoxShadow(color: look.lip, offset: const Offset(0, 1.4))],
+        ),
+      );
+    }
     return Container(height: 1, color: strong ? t.ruleStrong : t.rule);
   }
 }
@@ -421,4 +463,203 @@ class SoferPage extends StatelessWidget {
           child: child,
         ),
       );
+}
+
+/// The button that does what the dialog is for. Text among text in most looks;
+/// in blocks it is the turquoise one, as the next step is everywhere.
+class SoferConfirmButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  const SoferConfirmButton(
+      {super.key, required this.onPressed, required this.child});
+
+  @override
+  Widget build(BuildContext context) => SoferTokens.of(context).blocks
+      ? FilledButton(onPressed: onPressed, child: child)
+      : TextButton(onPressed: onPressed, child: child);
+}
+
+/// Holds a bare drop-down. In blocks it is a hollow like every other field; in
+/// the other looks the drop-down keeps its own line.
+class SoferPickerField extends StatelessWidget {
+  final Widget child;
+
+  const SoferPickerField({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => SoferTokens.of(context).blocks
+      ? KodWell(
+          onPaper: true,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          child: DropdownButtonHideUnderline(child: child),
+        )
+      : child;
+}
+
+/// One row of a list: something to read, or something to open.
+///
+/// Ruled lists are kept apart by a hairline. On the card, a row that opens
+/// something is a button like any other, and one that only tells lies between
+/// the buttons as words on the card.
+class SoferListRow extends StatelessWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final EdgeInsetsGeometry padding;
+
+  const SoferListRow({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.onLongPress,
+    this.padding = const EdgeInsets.fromLTRB(20, 14, 20, 14),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SoferTokens.of(context);
+    if (t.blocks) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 11),
+        child: onTap == null && onLongPress == null
+            ? Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: child,
+              )
+            : KodButton(
+                tone: KodButtonTone.light,
+                depth: 5,
+                radius: 18,
+                onPressed: onTap,
+                onLongPress: onLongPress,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                  child: child,
+                ),
+              ),
+      );
+    }
+    final row = Container(
+      decoration:
+          BoxDecoration(border: Border(bottom: BorderSide(color: t.rule))),
+      padding: padding,
+      child: child,
+    );
+    return onTap == null && onLongPress == null
+        ? row
+        : InkWell(onTap: onTap, onLongPress: onLongPress, child: row);
+  }
+}
+
+/// Lays a table or a long text on a sheet of paper, on the card. In the other
+/// looks the screen is paper already.
+class SoferSheet extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  const SoferSheet(
+      {super.key,
+      required this.child,
+      this.padding = const EdgeInsets.symmetric(vertical: 10)});
+
+  @override
+  Widget build(BuildContext context) => SoferTokens.of(context).blocks
+      ? Padding(
+          padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
+          child: KodPaper(padding: padding, child: child),
+        )
+      : child;
+}
+
+/// Adds something new to the list on this screen.
+class SoferAddButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final String? label;
+
+  const SoferAddButton({super.key, required this.onPressed, this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!SoferTokens.of(context).blocks) {
+      return label == null
+          ? FloatingActionButton(
+              onPressed: onPressed, child: const Icon(Icons.add))
+          : FloatingActionButton.extended(
+              onPressed: onPressed,
+              icon: const Icon(Icons.add),
+              label: Text(label!));
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: KodButton(
+        tone: KodButtonTone.next,
+        depth: 8,
+        radius: 24,
+        onPressed: onPressed,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+              horizontal: label == null ? 18 : 24, vertical: 15),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.add, size: 28),
+              if (label != null) ...[
+                const SizedBox(width: 8),
+                Text(label!,
+                    style: kodType(20, FontWeight.w800, pressed: false)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A list tile that opens something: a button on the card, itself elsewhere.
+class SoferSheetTile extends StatelessWidget {
+  final ListTile child;
+
+  const SoferSheetTile({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => SoferTokens.of(context).blocks
+      ? Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: KodButton(
+            tone: KodButtonTone.light,
+            depth: 5,
+            radius: 18,
+            onPressed: child.onTap,
+            child: IgnorePointer(child: child),
+          ),
+        )
+      : child;
+}
+
+/// Settings written as one long list with dividers between the groups. On the
+/// card every group is a sheet of its own; in the other looks the list stays
+/// as it was written.
+List<Widget> soferGroups(BuildContext context, List<Widget> list,
+    {EdgeInsetsGeometry padding = const EdgeInsets.symmetric(vertical: 10)}) {
+  if (!SoferTokens.of(context).blocks) return list;
+  final sheets = <Widget>[];
+  var group = <Widget>[];
+  void close() {
+    if (group.isEmpty) return;
+    sheets.add(SoferSheet(
+        padding: padding,
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch, children: group)));
+    group = [];
+  }
+
+  for (final item in list) {
+    item is Divider ? close() : group.add(item);
+  }
+  close();
+  return sheets;
 }

@@ -5,6 +5,7 @@ import '../storage_service.dart';
 import 'currency.dart';
 import 'tefillin_position.dart';
 import 'tefillin_units.dart';
+import 'writing_timeline.dart';
 
 /// A commission of each kind, for looking at the app rather than using it.
 ///
@@ -35,6 +36,10 @@ class DemoData {
   static const bool enabled =
       _environmentValue == '1' || _environmentValue == 'true';
 
+  /// The look a demo opens in, so a new one can be handed over for review.
+  static const String _theme =
+      String.fromEnvironment('DEMO_THEME', defaultValue: 'klaf');
+
   static DateTime _daysAgo(int n) {
     final now = DateTime.now();
     return DateTime(now.year, now.month, now.day, 9)
@@ -53,7 +58,7 @@ class DemoData {
       'history': jsonEncode([for (final s in history) s.toJson()]),
       'onboarding_seen': true,
       'smart_workflow_enabled': true,
-      'app_theme': 'klaf',
+      'app_theme': _theme,
       'sofer_name': 'דמו',
       'last_project': projects.first.id,
       // Where the writer stands in the tefillin order: pair 4, the hand's
@@ -236,10 +241,10 @@ class DemoData {
     }
 
     for (final partial in const [
-      (index: 19, lines: 10),
-      (index: 20, lines: 6)
+      (index: 19, lines: 10, after: 0),
+      (index: 20, lines: 6, after: 75)
     ]) {
-      final start = _daysAgo(1);
+      final start = _daysAgo(1).add(Duration(minutes: partial.after));
       out.add(WorkSession(
         id: 'demo-m-part-${partial.index}',
         projectId: 'demo-mezuza',
@@ -255,6 +260,18 @@ class DemoData {
       ));
     }
 
-    return out;
+    // Each was measured by the timer, which files the hours beside the length.
+    return [
+      for (final s in out)
+        s.isManual || s.duration <= Duration.zero
+            ? s
+            : s.copyWith(extraFields: {
+                ...s.extraFields,
+                WritingTimeline.key: [
+                  WritingSpan(s.startTime, s.endTime, s.duration.inMilliseconds)
+                      .toJson()
+                ],
+              })
+    ];
   }
 }

@@ -208,8 +208,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: SoferTokens.of(ctx).danger),
+            style: dangerButtonStyle(ctx),
             child: Text(context.l10n.pick(he: "מחק", en: "Delete")),
           ),
         ],
@@ -232,8 +231,8 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       await _storage.saveHistory(snapshot);
     }
     if (mounted) {
-      setState(() =>
-          _replaceHistory(snapshot.where((s) => !s.isDeleted).toList()));
+      setState(
+          () => _replaceHistory(snapshot.where((s) => !s.isDeleted).toList()));
     }
   }
 
@@ -367,7 +366,9 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   Future<void> _confirmResetAll() async {
     final TextEditingController confirmCtrl = TextEditingController();
     final confirmationWord = context.l10n.pick(
-      he: 'מחיקה', en: 'DELETE', yi: 'אויסמעקן',
+      he: 'מחיקה',
+      en: 'DELETE',
+      yi: 'אויסמעקן',
     );
     await showDialog(
       context: context,
@@ -409,8 +410,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                 Navigator.pop(ctx);
               }
             },
-            style: ElevatedButton.styleFrom(
-                backgroundColor: SoferTokens.of(ctx).danger),
+            style: dangerButtonStyle(ctx),
             child: Text(context.l10n.pick(he: "אפס הכל", en: "Reset all")),
           ),
         ],
@@ -419,12 +419,18 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     confirmCtrl.dispose();
   }
 
+  /// On a phone the buttons on the card would push the name of the screen out,
+  /// so the two seldom used ones move into the menu.
+  bool get _tight =>
+      SoferTokens.of(context).blocks && MediaQuery.sizeOf(context).width < 520;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: Text(context.l10n.pick(
-          he: "ניהול פרויקטים",
+          // The large type of the card leaves a phone no room for more.
+          he: SoferTokens.of(context).blocks ? "פרויקטים" : "ניהול פרויקטים",
           en: "Projects",
         )),
         actions: [
@@ -437,23 +443,51 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                   builder: (_) => ExpensesScreen(projects: widget.projects)),
             ),
           ),
-          IconButton(
-            icon: const Icon(Icons.auto_delete),
-            tooltip: context.l10n.pick(he: "סל מחזור", en: "Recycle bin"),
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const RecycleBinScreen())),
-          ),
-          IconButton(
-            icon: const Icon(Icons.info_outline),
-            onPressed: _showAboutDialog,
-            tooltip: context.l10n.pick(he: "אודות", en: "About"),
-          ),
+          if (!_tight) ...[
+            IconButton(
+              icon: const Icon(Icons.auto_delete),
+              tooltip: context.l10n.pick(he: "סל מחזור", en: "Recycle bin"),
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const RecycleBinScreen())),
+            ),
+            IconButton(
+              icon: const Icon(Icons.info_outline),
+              onPressed: _showAboutDialog,
+              tooltip: context.l10n.pick(he: "אודות", en: "About"),
+            ),
+          ],
           PopupMenuButton<String>(
             tooltip: context.l10n.pick(he: "פעולות נוספות", en: "More actions"),
             onSelected: (value) {
               if (value == 'reset') _confirmResetAll();
+              if (value == 'about') _showAboutDialog();
+              if (value == 'trash') {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const RecycleBinScreen()));
+              }
             },
             itemBuilder: (context) => [
+              if (_tight) ...[
+                PopupMenuItem(
+                  value: 'trash',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.auto_delete),
+                    title: Text(
+                        context.l10n.pick(he: "סל מחזור", en: "Recycle bin")),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'about',
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.info_outline),
+                    title: Text(context.l10n.pick(he: "אודות", en: "About")),
+                  ),
+                ),
+              ],
               PopupMenuItem(
                 value: 'reset',
                 child: ListTile(
@@ -479,125 +513,135 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
                     he: "אין פרויקטים. לחץ על + כדי להוסיף.",
                     en: "No projects yet. Tap + to add one.",
                   )))
-                : ListView.builder(
-                    itemCount: widget.projects.length,
-                    itemBuilder: (context, index) {
-                      final p = widget.projects[index];
-                      if (SoferTokens.of(context).isRules) {
-                        return _ruledProjectRow(p);
-                      }
-                      return Dismissible(
-                        key: Key(p.id),
-                        direction: DismissDirection.startToEnd,
-                        background: Container(
-                          color: SoferTokens.of(context).danger,
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.only(right: 20),
-                          child: const Icon(Icons.delete, color: Colors.white),
-                        ),
-                        confirmDismiss: (direction) async {
-                          final beforeDelete = widget.onBeforeProjectDelete;
-                          if (beforeDelete != null && !await beforeDelete(p)) {
-                            return false;
-                          }
-                          if (!mounted) return false;
-                          if (!context.mounted) return false;
-                          return await showDialog(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: Text(context.l10n.pick(
-                                he: "מחיקת פרויקט",
-                                en: "Delete project",
-                              )),
-                              content: Text(
-                                context.l10n.pick(
-                                  he: "האם אתה בטוח שברצונך למחוק את הפרויקט?",
-                                  en: "Are you sure you want to delete this project?",
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.of(ctx).pop(false),
-                                  child: Text(context.l10n.cancel),
-                                ),
-                                ElevatedButton(
-                                  onPressed: () => Navigator.of(ctx).pop(true),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: SoferTokens.of(ctx).danger,
-                                  ),
-                                  child: Text(context.l10n.pick(
-                                    he: "מחק",
-                                    en: "Delete",
-                                  )),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                        // The same act, through the same door. This used to call
-                        // onProjectDeleted alone, which removes the project from
-                        // the list in memory and nothing else: no tombstone, no
-                        // save. It looked deleted until the app was next opened,
-                        // and then it was back. Long-press has always written the
-                        // tombstone; a swipe is not a different kind of deletion.
-                        onDismissed: (direction) => _removeProject(p),
-                        child: Card(
-                          margin: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
+                : SoferPage(
+                    maxWidth:
+                        SoferTokens.of(context).blocks ? 900 : double.infinity,
+                    child: ListView.builder(
+                      padding: SoferTokens.of(context).blocks
+                          ? const EdgeInsets.only(top: 8, bottom: 96)
+                          : null,
+                      itemCount: widget.projects.length,
+                      itemBuilder: (context, index) {
+                        final p = widget.projects[index];
+                        if (SoferTokens.of(context).isRules) {
+                          return _ruledProjectRow(p);
+                        }
+                        return Dismissible(
+                          key: Key(p.id),
+                          direction: DismissDirection.startToEnd,
+                          background: Container(
+                            color: SoferTokens.of(context).danger,
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 20),
+                            child:
+                                const Icon(Icons.delete, color: Colors.white),
                           ),
-                          child: ListTile(
-                            isThreeLine: _estimateLine(p) != null,
-                            title: Text(
-                              p.name,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.bold),
+                          confirmDismiss: (direction) async {
+                            final beforeDelete = widget.onBeforeProjectDelete;
+                            if (beforeDelete != null &&
+                                !await beforeDelete(p)) {
+                              return false;
+                            }
+                            if (!mounted) return false;
+                            if (!context.mounted) return false;
+                            return await showDialog(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: Text(context.l10n.pick(
+                                  he: "מחיקת פרויקט",
+                                  en: "Delete project",
+                                )),
+                                content: Text(
+                                  context.l10n.pick(
+                                    he: "האם אתה בטוח שברצונך למחוק את הפרויקט?",
+                                    en: "Are you sure you want to delete this project?",
+                                  ),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(ctx).pop(false),
+                                    child: Text(context.l10n.cancel),
+                                  ),
+                                  ElevatedButton(
+                                    onPressed: () =>
+                                        Navigator.of(ctx).pop(true),
+                                    style: dangerButtonStyle(ctx),
+                                    child: Text(context.l10n.pick(
+                                      he: "מחק",
+                                      en: "Delete",
+                                    )),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                          // The same act, through the same door. This used to call
+                          // onProjectDeleted alone, which removes the project from
+                          // the list in memory and nothing else: no tombstone, no
+                          // save. It looked deleted until the app was next opened,
+                          // and then it was back. Long-press has always written the
+                          // tombstone; a swipe is not a different kind of deletion.
+                          onDismissed: (direction) => _removeProject(p),
+                          child: Card(
+                            margin: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
                             ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(_projectSubtitle(p)),
-                                if (_estimateLine(p) case final line?)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 2),
-                                    child: Row(
-                                      children: [
-                                        Icon(Icons.event_available,
-                                            size: 14,
-                                            color:
-                                                SoferTokens.of(context).accent),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          child: Text(
-                                            line,
-                                            style: TextStyle(
-                                              fontSize: 12,
+                            child: ListTile(
+                              isThreeLine: _estimateLine(p) != null,
+                              title: Text(
+                                p.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold),
+                              ),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(_projectSubtitle(p)),
+                                  if (_estimateLine(p) case final line?)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.event_available,
+                                              size: 14,
                                               color: SoferTokens.of(context)
-                                                  .accent,
+                                                  .accent),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              line,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: SoferTokens.of(context)
+                                                    .accent,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
+                              leading: Icon(_getIconForType(p.type)),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _openProjectCenter(p),
+                              onLongPress: () => _deleteProject(p),
                             ),
-                            leading: Icon(_getIconForType(p.type)),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => _openProjectCenter(p),
-                            onLongPress: () => _deleteProject(p),
                           ),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    )),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: SoferAddButton(
         onPressed: () => _openProjectDialog(),
-        child: const Icon(Icons.add),
+        label: SoferTokens.of(context).blocks
+            ? context.l10n.pick(he: 'פרויקט חדש', en: 'New project')
+            : null,
       ),
     );
   }
@@ -615,61 +659,58 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
         ? 0.0
         : MegillahFormat.displayedProgress(p, estimate.progress);
 
-    return InkWell(
+    return SoferListRow(
       onTap: () => _openProjectCenter(p),
       onLongPress: () => _deleteProject(p),
-      child: Container(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: t.rule)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Expanded(
-                  child: Text(
-                    p.name,
-                    style: TextStyle(
-                        fontFamily: t.numeralFamily,
-                        fontSize: 19,
-                        color: t.ink),
-                  ),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(
+                child: Text(
+                  p.name,
+                  style: TextStyle(
+                      fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
+                      fontSize: 19,
+                      color: t.ink),
                 ),
-                if (estimate != null)
-                  Text(
-                    "${(shownProgress * 100).toStringAsFixed(0)}%",
-                    style: TextStyle(
-                        fontFamily: t.numeralFamily,
-                        fontSize: 19,
-                        color: t.accent),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 4),
+              ),
+              if (estimate != null)
+                Text(
+                  "${(shownProgress * 100).toStringAsFixed(0)}%",
+                  style: TextStyle(
+                      fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
+                      fontSize: 19,
+                      color: t.accent),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _projectSubtitle(p),
+            style: TextStyle(
+                fontFamily: t.labelFamily, fontSize: 12, color: t.inkMuted),
+          ),
+          if (estimate != null) ...[
+            const SizedBox(height: 9),
+            SoferProgress(shownProgress),
+            const SizedBox(height: 6),
             Text(
-              _projectSubtitle(p),
+              context.l10n.pick(
+                he: "צפי סיום ${formatDisplayDate(estimate.plan.completionDate, _useGregorianDates)} · ${estimate.remainingUnits.toStringAsFixed(0)} נותרו",
+                en: "Estimated completion ${formatDisplayDate(estimate.plan.completionDate, _useGregorianDates, english: true)} · ${estimate.remainingUnits.toStringAsFixed(0)} remaining",
+              ),
               style: TextStyle(
                   fontFamily: t.labelFamily, fontSize: 12, color: t.inkMuted),
             ),
-            if (estimate != null) ...[
-              const SizedBox(height: 9),
-              SoferProgress(shownProgress),
-              const SizedBox(height: 6),
-              Text(
-                context.l10n.pick(
-                  he: "צפי סיום ${formatDisplayDate(estimate.plan.completionDate, _useGregorianDates)} · ${estimate.remainingUnits.toStringAsFixed(0)} נותרו",
-                  en: "Estimated completion ${formatDisplayDate(estimate.plan.completionDate, _useGregorianDates, english: true)} · ${estimate.remainingUnits.toStringAsFixed(0)} remaining",
-                ),
-                style: TextStyle(
-                    fontFamily: t.labelFamily, fontSize: 12, color: t.inkMuted),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
@@ -1181,7 +1222,7 @@ class _ProjectDialogState extends State<ProjectDialog> {
                           he: "פרשיות ליום",
                           en: "Parashiyot per day",
                         )
-                      : (_dailyGoalInLines
+                      : _goalLabel(_dailyGoalInLines
                           ? context.l10n.pick(
                               he: "יעד יומי (שורות)",
                               en: "Daily target (lines)",
@@ -1203,10 +1244,10 @@ class _ProjectDialogState extends State<ProjectDialog> {
                 controller: _monthlyCtrl,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
-                  labelText: context.l10n.pick(
+                  labelText: _goalLabel(context.l10n.pick(
                     he: "יעד חודשי (יחידות)",
                     en: "Monthly target (units)",
-                  ),
+                  )),
                 ),
               ),
             ),
@@ -1233,6 +1274,11 @@ class _ProjectDialogState extends State<ProjectDialog> {
       ],
     );
   }
+
+  /// On the card the heading above the two fields already names the unit, and
+  /// the fields are too narrow to repeat it.
+  String _goalLabel(String full) =>
+      SoferTokens.of(context).blocks ? full.split(' (').first : full;
 
   /// Rejects text that would silently become 0.
   ///

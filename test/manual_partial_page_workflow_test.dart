@@ -41,7 +41,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  for (final theme in AppTheme.values) {
+  // The card asks one question at a time; entry_steps_test covers it.
+  for (final theme in AppTheme.values.where((t) => t != AppTheme.kod)) {
     for (final phone in [true, false]) {
       testWidgets(
           'manual partial pages persist and display correctly: '
@@ -80,11 +81,12 @@ void main() {
               textDirection: TextDirection.rtl, child: SoferHome()),
         ));
         await tester.pumpAndSettle();
-        if (find.byIcon(Icons.edit_calendar).evaluate().isEmpty) {
-          await tester.scrollUntilVisible(find.byIcon(Icons.edit_calendar), 300,
+        final manualEntry = find.byIcon(Icons.edit_calendar);
+        if (manualEntry.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(manualEntry, 300,
               scrollable: find.byType(Scrollable).first);
         }
-        await tap(tester, find.byIcon(Icons.edit_calendar).first);
+        await tap(tester, manualEntry.first);
         await field(tester, 'מעמוד', '1');
         await field(tester, 'עד עמוד', '2');
         await field(tester, 'משורה', '1');

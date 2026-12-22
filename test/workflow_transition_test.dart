@@ -49,9 +49,20 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('מצב רגיל'));
-      await tester.pumpAndSettle();
-      expect(find.text('מצב חכם'), findsOneWidget);
+      if (appTheme == AppTheme.kod) {
+        // Here the switch is a line in the menu, named for what it will do.
+        await tester.tap(find.text('עוד'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('מעבר למצב חכם'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('עוד'));
+        await tester.pumpAndSettle();
+        expect(find.text('מעבר למצב רגיל'), findsOneWidget);
+      } else {
+        await tester.tap(find.text('מצב רגיל'));
+        await tester.pumpAndSettle();
+        expect(find.text('מצב חכם'), findsOneWidget);
+      }
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

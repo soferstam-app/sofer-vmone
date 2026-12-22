@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../format.dart';
 import '../logic/timer_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/kod_surface.dart';
 import '../l10n/app_localizations.dart';
 
 /// The timer as a small always-on-top window, for writing at a desk.
@@ -66,9 +67,130 @@ class FloatingTimerWindow extends StatelessWidget {
         ),
       );
 
+  /// The same small window on the card: the next step is the wide turquoise
+  /// button, and the others stand under it with their names on them.
+  Widget _onCard(BuildContext context) {
+    final l10n = context.l10n;
+    final writing = !clock.isPaused && !clock.isReadingCorrection;
+
+    Widget press(String label, String tooltip, KodButtonTone tone,
+            VoidCallback? onPressed,
+            {bool main = false}) =>
+        Tooltip(
+          message: tooltip,
+          child: KodButton(
+            tone: tone,
+            depth: main ? 6 : 4,
+            radius: main ? 18 : 14,
+            onPressed: onPressed,
+            child: SizedBox(
+              height: main ? 44 : 34,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label,
+                        style: TextStyle(
+                          fontFamily: 'Heebo',
+                          fontSize: main ? 21 : 15,
+                          fontWeight: FontWeight.w800,
+                        )),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    Widget time(String label, String value) => Expanded(
+          child: KodWell(
+            padding: const EdgeInsets.fromLTRB(10, 7, 10, 5),
+            child: Column(children: [
+              FittedBox(
+                child: Text(value,
+                    style: const TextStyle(
+                        fontFamily: 'Heebo',
+                        fontSize: 25,
+                        height: 1.15,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()])),
+              ),
+              Text(label,
+                  style: const TextStyle(fontFamily: 'Heebo', fontSize: 13)),
+            ]),
+          ),
+        );
+    final pause = l10n.pick(he: "הפסקה", en: "Break");
+    final resume = l10n.pick(he: "המשך", en: "Resume");
+    final finish = l10n.pick(he: "סיום", en: "Finish");
+    final restore = l10n.pick(he: "החזר חלון", en: "Restore window");
+
+    return KodSurface(
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(spacing: 8, children: [
+                  time(l10n.pick(he: 'זמן השורה', en: 'Line time'),
+                      formatClock(lineElapsed ?? clock.sinceLastLap)),
+                  time(l10n.pick(he: 'זמן עבודה', en: 'Working time'),
+                      formatClock(clock.elapsed)),
+                ]),
+                const SizedBox(height: 10),
+                if (clock.isPaused)
+                  press(resume, resume, KodButtonTone.next,
+                      lineSaving ? null : onStart, main: true)
+                else if (writing)
+                  press(lineActionTooltip, lineActionTooltip,
+                      KodButtonTone.next, lineSaving ? null : onLap, main: true)
+                else
+                  press(
+                      l10n.pick(he: 'חזרה לכתיבה', en: 'Back to writing'),
+                      formatClock(clock.readingCorrectionElapsed),
+                      KodButtonTone.next,
+                      lineSaving ? null : onReadingCorrection,
+                      main: true),
+                const SizedBox(height: 9),
+                Row(spacing: 8, children: [
+                  if (!clock.isPaused)
+                    Expanded(
+                        child: press(pause, pause, KodButtonTone.dark,
+                            lineSaving ? null : onPause)),
+                  Expanded(
+                      child: press(finish, finish, KodButtonTone.dark, onStop)),
+                  Expanded(
+                      child: press(
+                          restore, restore, KodButtonTone.light, onRestore)),
+                ]),
+                if (showReadingCorrection && writing) ...[
+                  const SizedBox(height: 9),
+                  press(
+                      l10n.pick(
+                          he:
+                              'קריאה / תיקון · ${formatClock(clock.readingCorrectionElapsed)}',
+                          en:
+                              'Reading / correction · ${formatClock(clock.readingCorrectionElapsed)}'),
+                      l10n.pick(
+                          he: 'קריאה / תיקון', en: 'Reading / correction'),
+                      KodButtonTone.light,
+                      lineSaving ? null : onReadingCorrection),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = SoferTokens.of(context);
+    if (t.blocks) return _onCard(context);
 
     return Material(
       color: t.paper,

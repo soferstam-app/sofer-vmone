@@ -105,7 +105,10 @@ class _AnnualReportScreenState extends State<AnnualReportScreen> {
               month.income.isEmpty ? '—' : month.income.format(_currency),
               textAlign: TextAlign.end,
               style: TextStyle(
-                  fontFamily: t.numeralFamily, fontSize: 14, color: t.ink),
+                  fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
+                  fontSize: 14,
+                  color: t.ink),
             ),
           ),
           Expanded(
@@ -113,7 +116,10 @@ class _AnnualReportScreenState extends State<AnnualReportScreen> {
               month.expenses.isEmpty ? '—' : month.expenses.format(_currency),
               textAlign: TextAlign.end,
               style: TextStyle(
-                  fontFamily: t.numeralFamily, fontSize: 14, color: t.inkMuted),
+                  fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
+                  fontSize: 14,
+                  color: t.inkMuted),
             ),
           ),
           Expanded(
@@ -124,6 +130,7 @@ class _AnnualReportScreenState extends State<AnnualReportScreen> {
               textAlign: TextAlign.end,
               style: TextStyle(
                 fontFamily: t.numeralFamily,
+                fontWeight: t.numeralWeight,
                 fontSize: 14,
                 color: net == null
                     ? t.caution
@@ -197,7 +204,7 @@ class _AnnualReportScreenState extends State<AnnualReportScreen> {
                         children: [
                           IconButton(
                             onPressed: () => setState(() => _year--),
-                            icon: const Icon(Icons.chevron_right),
+                            icon: const Icon(Icons.chevron_left),
                             tooltip: context.l10n
                                 .pick(he: 'שנה קודמת', en: 'Previous year'),
                           ),
@@ -206,6 +213,7 @@ class _AnnualReportScreenState extends State<AnnualReportScreen> {
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                     fontFamily: t.numeralFamily,
+                                    fontWeight: t.numeralWeight,
                                     fontSize: 22,
                                     color: t.ink)),
                           ),
@@ -213,7 +221,7 @@ class _AnnualReportScreenState extends State<AnnualReportScreen> {
                             onPressed: _year >= DateTime.now().year
                                 ? null
                                 : () => setState(() => _year++),
-                            icon: const Icon(Icons.chevron_left),
+                            icon: const Icon(Icons.chevron_right),
                             tooltip: context.l10n
                                 .pick(he: 'שנה הבאה', en: 'Next year'),
                           ),
@@ -233,10 +241,14 @@ class _AnnualReportScreenState extends State<AnnualReportScreen> {
                             color: t.inkFaint),
                       ),
                     ),
-                    const SoferRule(strong: true),
-                    _headings(context),
-                    const SoferRule(),
-                    for (final month in report.months) _row(context, month),
+                    if (!t.blocks) const SoferRule(strong: true),
+                    SoferSheet(
+                      child: Column(children: [
+                        _headings(context),
+                        const SoferRule(),
+                        for (final month in report.months) _row(context, month),
+                      ]),
+                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                       child: Column(

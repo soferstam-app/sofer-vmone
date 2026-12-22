@@ -96,7 +96,7 @@ class ScrollMap extends StatelessWidget {
                 from: row * perRow + 1,
                 to: ((row + 1) * perRow).clamp(1, total),
                 fill: fill,
-                written: t.accent,
+                written: t.written,
                 blank: t.paper,
               ),
               child: const SizedBox.expand(),
@@ -213,7 +213,7 @@ Future<void> showScrollMap(
                 const SizedBox(height: 12),
                 if (full.isNotEmpty)
                   _Legend(
-                    swatch: t.accent,
+                    swatch: t.written,
                     label:
                         context.l10n.pick(he: "נכתב במלואו", en: "Completed"),
                     detail: "$unitPlural ${list(full)}",
@@ -221,7 +221,7 @@ Future<void> showScrollMap(
                   ),
                 for (final r in partial)
                   _Legend(
-                    swatch: t.accent,
+                    swatch: t.written,
                     half: true,
                     label: context.l10n.pick(he: "חלקי", en: "Partial"),
                     detail: "$unitSingular ${range(r)} — "
@@ -351,6 +351,7 @@ class _Legend extends StatelessWidget {
                     text: detail,
                     style: TextStyle(
                         fontFamily: t.numeralFamily,
+                        fontWeight: t.numeralWeight,
                         fontSize: 14,
                         color: t.ink)),
               ]),

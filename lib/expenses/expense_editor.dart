@@ -205,6 +205,8 @@ Future<ExpenseEdit?> showExpenseEditor({
                           ),
                           const SizedBox(height: 8),
                           SegmentedButton<ExpenseAllocation>(
+                            // The place pressed in shows the choice already.
+                            showSelectedIcon: !SoferTokens.of(context).blocks,
                             segments: [
                               ButtonSegment(
                                   value: ExpenseAllocation.project,
@@ -528,6 +530,7 @@ Future<QuoteExpense?> showQuoteExpenseEditor({
                   ),
                   const SizedBox(height: 8),
                   SegmentedButton<bool>(
+                    showSelectedIcon: !SoferTokens.of(context).blocks,
                     segments: [
                       ButtonSegment(
                           value: true,

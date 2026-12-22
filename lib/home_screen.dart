@@ -1,5 +1,7 @@
 import 'logic/writing_conditions.dart';
 import 'logic/writing_timeline.dart';
+import 'widgets/kod_surface.dart';
+import 'widgets/sofer_widgets.dart';
 import 'widgets/writing_conditions_fields.dart';
 import 'logic/work_time_breakdown.dart';
 import 'dart:async';
@@ -66,6 +68,7 @@ import 'widgets/feedback.dart';
 import 'widgets/confirm.dart';
 import 'logic/daily_goal.dart';
 import 'home/floating_window.dart';
+import 'home/blocks_home_body.dart';
 import 'home/cards_smart_body.dart';
 import 'l10n/app_localizations.dart';
 
@@ -145,6 +148,8 @@ class _SoferHomeState extends State<SoferHome>
   bool _sessionTargetSounded = false;
   Timer? _celebrationTimer;
   bool _goalCelebrationVisible = false;
+  KodNoteText? _homeNote;
+  Timer? _homeNoteTimer;
   DateTime? _endTimeDeadline;
   bool _endTimeSounded = false;
 
@@ -336,6 +341,7 @@ class _SoferHomeState extends State<SoferHome>
     _metronomeAudio.dispose();
     _celebrationTimer?.cancel();
     _voiceAnswerTimer?.cancel();
+    _homeNoteTimer?.cancel();
     _voiceStatus.dispose();
     _workingDayRefresh.cancel();
     _keyboardFocus.dispose();
@@ -443,7 +449,7 @@ class _SoferHomeState extends State<SoferHome>
 
   Future<void> _toggleWorkflowMode() async {
     if (_smartLineSaving) {
-      showAppError(
+      _showError(
         context,
         context.l10n.pick(
           he: "יש להמתין עד ששמירת השורה תסתיים",
@@ -454,7 +460,7 @@ class _SoferHomeState extends State<SoferHome>
     }
     final next = !_isSmartWorkflow;
     if (_clock.isActive && next) {
-      showAppError(
+      _showError(
         context,
         context.l10n.pick(
           he: "אי אפשר לעבור למצב חכם באמצע ישיבה רגילה. יש לסיים את הישיבה ולהתחיל ישיבה חדשה במצב חכם.",
@@ -778,6 +784,14 @@ class _SoferHomeState extends State<SoferHome>
       positionTitle: project?.type == ProjectType.tefillin
           ? TefillinPosition.fromSlotIndex(_smartCurrentPage).parshiyaName
           : null,
+      unitLines: switch (project?.type) {
+        null => null,
+        ProjectType.mezuza => ProductionCalculator.linesPerMezuza,
+        ProjectType.tefillin => _wordTefillin
+            ? null
+            : TefillinPosition.fromSlotIndex(_smartCurrentPage).lineCount,
+        _ => ProductionCalculator.linesPerPageOf(project!),
+      },
       todayOutput: todayOutput,
       hourlyRate: hourlyRate,
       doneOfTotal: doneOfTotal,
@@ -985,15 +999,7 @@ class _SoferHomeState extends State<SoferHome>
               he: "יומן כתיבה",
               en: "Writing Journal",
             ),
-            onPressed: _clock.isActive
-                ? () => showAppError(
-                      context,
-                      context.l10n.pick(
-                        he: "יש לסיים את הטיימר לפני שחוזרים ליומן הכתיבה",
-                        en: "Finish the timer before returning to the Writing Journal",
-                      ),
-                    )
-                : () => setState(() => _journalHomeTemporarilyHidden = false),
+            onPressed: _returnToJournal,
           ),
         // Named, not only drawn. This one control changes how the whole app
         // behaves, and it used to say so in a tooltip alone — which on a phone
@@ -1088,6 +1094,156 @@ class _SoferHomeState extends State<SoferHome>
     );
   }
 
+  /// The home screen's frame in blocks: one strip on top holds every way out,
+  /// so the bottom of the window is left to the writing buttons alone.
+  ///
+  /// Not a Scaffold itself: [BlocksHomeBody] is one, and a message from any
+  /// other screen then comes up above its buttons rather than over them.
+  Widget _blocksFrame(Widget body) {
+    final l10n = context.l10n;
+    return KodSurface(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BlocksHomeBar(
+            status: _voiceProfile.enabled
+                ? VoiceStatusButton(
+                    status: _voiceStatus,
+                    compact: MediaQuery.sizeOf(context).width < 680,
+                    onPressed: _openVoiceSettings,
+                  )
+                : null,
+            destinations: [
+              (
+                label: l10n.pick(he: "סיכומים", en: "Summary"),
+                onSelected: _navigateToSummary
+              ),
+              (
+                label: l10n.pick(he: "פרויקטים", en: "Projects"),
+                onSelected: _navigateToProjects
+              ),
+              (label: l10n.settings, onSelected: _navigateToSettings),
+            ],
+            more: [
+              if (_journalSettings.useAsHome && _journalHomeTemporarilyHidden)
+                (
+                  label: l10n.pick(he: "יומן כתיבה", en: "Writing Journal"),
+                  onSelected: _returnToJournal
+                ),
+              (
+                label: _isSmartWorkflow
+                    ? l10n.pick(
+                        he: 'מעבר למצב רגיל',
+                        en: 'Switch to Regular Mode',
+                        yi: 'אַריבערגיין צום געוויינטלעכן מאָדוס')
+                    : l10n.pick(
+                        he: 'מעבר למצב חכם',
+                        en: 'Switch to Smart Mode',
+                        yi: 'אַריבערגיין צום קלוגן מאָדוס'),
+                onSelected: _toggleWorkflowMode
+              ),
+              (
+                label: l10n.pick(he: "כלים", en: "Tools"),
+                onSelected: _navigateToFeatures
+              ),
+              if (PlatformSupport.isWindows)
+                (
+                  label: l10n.pick(he: "חלון צף", en: "Floating window"),
+                  onSelected: _openFloatingWindow
+                ),
+              (
+                label: l10n.pick(he: "עזרה", en: "Help"),
+                onSelected: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const HelpScreen()),
+                    )
+              ),
+            ],
+          ),
+          if (ScribeRoomRuntime.isRoomMode) const ScribeRoomProfileBanner(),
+          Expanded(child: body),
+        ],
+        ),
+      ),
+    );
+  }
+
+  /// Says something on the home screen itself, in the place kept for it, so it
+  /// never lies over a figure or a button. Anywhere else, and in the other
+  /// looks, it is an ordinary message.
+  bool _sayInPlace(String message, KodNoteTone tone, Duration duration) {
+    if (!mounted ||
+        !SoferTokens.of(context).blocks ||
+        _journalIsHome ||
+        (widget.windowsFloatingMode?.value ?? false) ||
+        !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return false;
+    }
+    _homeNoteTimer?.cancel();
+    setState(() => _homeNote = (text: message, tone: tone));
+    _homeNoteTimer = Timer(duration, () {
+      if (mounted) setState(() => _homeNote = null);
+    });
+    return true;
+  }
+
+  void _showNote(BuildContext context, String message) {
+    if (!_sayInPlace(message, KodNoteTone.done, const Duration(seconds: 3))) {
+      showAppNote(context, message);
+    }
+  }
+
+  void _showError(BuildContext context, String message) {
+    if (!_sayInPlace(message, KodNoteTone.error, appReadingTime(message))) {
+      showAppError(context, message);
+    }
+  }
+
+  /// The one message to show now: an answer to what was just said aloud, then
+  /// the day's target, then whatever was last remarked.
+  KodNoteText? get _noteNow {
+    if (_voiceAnswer case final answer?) {
+      return (
+        text: answer.text,
+        tone: switch (answer.tone) {
+          VoiceAnswerTone.done => KodNoteTone.done,
+          VoiceAnswerTone.refused => KodNoteTone.refused,
+          VoiceAnswerTone.again => KodNoteTone.remark,
+        }
+      );
+    }
+    if (_goalCelebrationVisible) {
+      return (
+        text: context.l10n.pick(
+            he: 'היעד היומי הושלם!', en: 'Daily target reached!',
+            yi: 'דער טעגלעכער ציל איז דערגרייכט!'),
+        tone: KodNoteTone.reached
+      );
+    }
+    return _homeNote;
+  }
+
+  bool get _journalIsHome =>
+      _journalSettings.useAsHome &&
+      !_journalHomeTemporarilyHidden &&
+      !_clock.isActive;
+
+  void _returnToJournal() {
+    if (_clock.isActive) {
+      _showError(
+        context,
+        context.l10n.pick(
+          he: "יש לסיים את הטיימר לפני שחוזרים ליומן הכתיבה",
+          en: "Finish the timer before returning to the Writing Journal",
+        ),
+      );
+      return;
+    }
+    setState(() => _journalHomeTemporarilyHidden = false);
+  }
+
   HomeActions get _homeActions => HomeActions(
         // Smart mode picks up the stored position before the clock starts. Going
         // straight to the timer recorded the sitting from wherever the screen
@@ -1171,7 +1327,7 @@ class _SoferHomeState extends State<SoferHome>
     }
     if (_selectedProject == null ||
         (_selectedProject!.isClosed && !_clock.isActive)) {
-      showAppError(
+      _showError(
         context,
         context.l10n.pick(
           he: 'יש לבחור פרויקט לפני שמתחילים את הטיימר.',
@@ -1232,7 +1388,7 @@ class _SoferHomeState extends State<SoferHome>
       _plainAlreadyRecordedElapsed = previousRecorded;
       if (mounted) {
         setState(() {});
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
                 he: 'הפעלת הטיימר לא נשמרה: $error',
@@ -1267,7 +1423,7 @@ class _SoferHomeState extends State<SoferHome>
             _selectedProject!.id, value.toJson());
       } catch (_) {
         if (mounted) {
-          showAppError(
+          _showError(
               context,
               context.l10n.pick(
                   he: 'לא ניתן לשמור את תנאי הישיבה. נסה שוב.',
@@ -1309,7 +1465,7 @@ class _SoferHomeState extends State<SoferHome>
       _clock.restoreFrom(before);
       if (mounted) {
         setState(() {});
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
                 he: 'שינוי מצב הקריאה / תיקון לא נשמר. נסה שוב.',
@@ -1346,7 +1502,7 @@ class _SoferHomeState extends State<SoferHome>
       return true;
     } catch (_) {
       if (mounted) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
                 he: 'סיכום זמני הישיבה לא נשמר. הטיימר נשאר פעיל; נסה שוב.',
@@ -1393,7 +1549,7 @@ class _SoferHomeState extends State<SoferHome>
       _clock.restoreFrom(previousClock);
       if (mounted) {
         setState(() {});
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
                 he: 'ההפסקה לא נשמרה: $error',
@@ -1450,7 +1606,7 @@ class _SoferHomeState extends State<SoferHome>
     if (project == null) {
       // This should only be reachable for a legacy timer state. Keep it alive
       // rather than stopping with nowhere to file its measured time.
-      showAppError(
+      _showError(
         context,
         context.l10n.pick(
           he: 'יש לבחור את הפרויקט של הישיבה לפני שעוצרים את הטיימר.',
@@ -1502,7 +1658,7 @@ class _SoferHomeState extends State<SoferHome>
     } catch (error) {
       debugPrint('Could not persist stopped sitting: $error');
       if (mounted) {
-        showAppError(
+        _showError(
           context,
           context.l10n.pick(
             he: 'לא ניתן היה להכין את הישיבה לשמירה. הטיימר נשאר פעיל; יש לפנות מקום באחסון ולנסות שוב.',
@@ -1603,7 +1759,7 @@ class _SoferHomeState extends State<SoferHome>
                 en: 'Restart measurement',
               )),
             ),
-            TextButton(
+            SoferConfirmButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(context.l10n.pick(
                 he: 'כן, שמור את הזמן',
@@ -1628,7 +1784,7 @@ class _SoferHomeState extends State<SoferHome>
     } catch (error) {
       debugPrint('Could not persist line time review: $error');
       if (mounted) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
               he: 'לא ניתן לשמור את שינוי הטיימר. הזמן נשמר ללא איפוס; נסה שוב לאחר פינוי מקום.',
@@ -1646,7 +1802,7 @@ class _SoferHomeState extends State<SoferHome>
           debugPrint('Could not persist resumed timer: $error');
           keep = false;
           if (!mounted) return false;
-          showAppError(
+          _showError(
               context,
               context.l10n.pick(
                 he: 'לא ניתן לשמור את מצב הטיימר. נסה שוב לאחר פינוי מקום.',
@@ -1760,7 +1916,7 @@ class _SoferHomeState extends State<SoferHome>
     } catch (error) {
       debugPrint('Timer checkpoint failed: $error');
       if (mounted) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
                 he: 'מצב הטיימר לא נשמר. פנה מקום ונסה שוב לפני סגירת התוכנה.',
@@ -1940,7 +2096,7 @@ class _SoferHomeState extends State<SoferHome>
   Duration _markLineFinished({Duration carried = Duration.zero}) {
     _clock.recordLap(carried: carried);
     final fullLineDuration = _clock.previousLineDuration;
-    showAppNote(
+    _showNote(
       context,
       context.l10n.pick(
         he: "סיימתי שורה! זמן שורה: ${formatClock(fullLineDuration)}",
@@ -1968,7 +2124,7 @@ class _SoferHomeState extends State<SoferHome>
       await _persistTimerState();
       if (mounted) {
         setState(() {});
-        showAppNote(
+        _showNote(
             context,
             context.l10n.pick(
                 he: 'זמן השורה: ${formatClock(lap)}. שעון השורה אופס; ההספק יוזן בסיום הישיבה.',
@@ -1981,7 +2137,7 @@ class _SoferHomeState extends State<SoferHome>
           lapReading: previousLapReading);
       if (mounted) {
         setState(() {});
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
                 he: 'איפוס שעון השורה לא נשמר: $error',
@@ -2002,7 +2158,7 @@ class _SoferHomeState extends State<SoferHome>
     if (_timerCheckpointSaving || _clock.isActive) return;
     final positionError = _tefillinPositionError();
     if (positionError != null) {
-      showAppError(context, positionError);
+      _showError(context, positionError);
       return;
     }
     setState(() {
@@ -2149,7 +2305,7 @@ class _SoferHomeState extends State<SoferHome>
     }
     _sessionTargetSounded = true;
     _metronomeAudio.alert();
-    showAppNote(
+    _showNote(
       context,
       context.l10n.pick(
         he: 'הגעת ליעד הזמן שקבעת לישיבה',
@@ -2197,7 +2353,7 @@ class _SoferHomeState extends State<SoferHome>
     _endTimeSounded = true;
     NotificationService().cancelWritingEndAlert();
     _metronomeAudio.alert();
-    showAppNote(
+    _showNote(
       context,
       context.l10n.pick(
         he: 'הגעת לשעת הסיום שקבעת לישיבה',
@@ -2259,7 +2415,7 @@ class _SoferHomeState extends State<SoferHome>
               pair: at.pair, side: at.side, parshiya: at.parshiya));
       final label = '${at.parshiyaName} · ${_tefillinWhereLabel(at)}';
       if (!TefillinState.canWrite(slot, all) || slot.state == SlotState.stuck) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
                 he: 'יש לבחור פרשייה זמינה לפי סדר הכתיבה',
@@ -2320,7 +2476,7 @@ class _SoferHomeState extends State<SoferHome>
                 entryId: entry),
             history: history);
         if (outcome is EntryRejected) {
-          showAppError(context, context.l10n.businessMessage(outcome.message));
+          _showError(context, context.l10n.businessMessage(outcome.message));
           return false;
         }
         checkpoint = (outcome as EntryBuilt).sessions;
@@ -2405,7 +2561,7 @@ class _SoferHomeState extends State<SoferHome>
                 _smartStartLine = 1;
                 _clock.recordLap();
               });
-              showAppNote(
+              _showNote(
                   context,
                   context.l10n.pick(
                       he: 'הרישום נשמר; עדכון הגיבוי או המיקום לא הושלם.',
@@ -2418,7 +2574,7 @@ class _SoferHomeState extends State<SoferHome>
         }
       }
       if (mounted) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
                 he: 'השמירה לא הושלמה. הזמן והמיקום נשמרו להמשך; נסה שוב.',
@@ -2467,7 +2623,7 @@ class _SoferHomeState extends State<SoferHome>
     // A restored timer is checked from its saved start for the same reason.
     final positionError = _tefillinPositionError(slotIndex: _smartStartPage);
     if (positionError != null) {
-      showAppError(context, positionError);
+      _showError(context, positionError);
       return false;
     }
     final project = _selectedProject;
@@ -2548,7 +2704,7 @@ class _SoferHomeState extends State<SoferHome>
                             he: 'העמודים הבאים כבר נכתבו; ממשיך לעמוד ${formatHebrewNumber(nextPosition.page)}, שורה ${nextPosition.line}.',
                             en: 'The following pages are already written; continuing at page ${nextPosition.page}, line ${nextPosition.line}.',
                           );
-        showAppNote(
+        _showNote(
           context,
           skippedWorkMessage,
         );
@@ -2559,7 +2715,7 @@ class _SoferHomeState extends State<SoferHome>
       } catch (error) {
         debugPrint('Could not persist smart position: $error');
         if (mounted) {
-          showAppError(
+          _showError(
               context,
               context.l10n.pick(
                 he: 'השורה נשמרה, אך המיקום לא עודכן. אפשר להמשיך; נסה שוב לאחר מכן.',
@@ -2680,7 +2836,7 @@ class _SoferHomeState extends State<SoferHome>
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(context.l10n.cancel)),
-          TextButton(
+          SoferConfirmButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(context.l10n.pick(he: "שמור", en: "Save"))),
         ],
@@ -2714,7 +2870,10 @@ class _SoferHomeState extends State<SoferHome>
       context: context,
       backgroundColor: Colors.transparent,
       constraints:
-          BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
+          BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.8,
+              maxWidth:
+                  SoferTokens.of(context).blocks ? 680 : double.infinity),
       builder: (ctx) => TefillinPositionSheet(
         current: at,
         currentLine: _smartCurrentLine,
@@ -2757,7 +2916,10 @@ class _SoferHomeState extends State<SoferHome>
       context: context,
       backgroundColor: Colors.transparent,
       constraints:
-          BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
+          BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.8,
+              maxWidth:
+                  SoferTokens.of(context).blocks ? 680 : double.infinity),
       builder: (ctx) => MezuzaPositionSheet(
         current: _smartCurrentPage,
         currentLine: _smartCurrentLine,
@@ -2818,7 +2980,7 @@ class _SoferHomeState extends State<SoferHome>
     } catch (error) {
       debugPrint('Could not save selected smart position: $error');
       if (mounted) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
               he: 'לא ניתן לשמור את המיקום שבחרת. המיקום הקודם נשמר; נסה שוב לאחר מכן.',
@@ -2841,7 +3003,7 @@ class _SoferHomeState extends State<SoferHome>
       } catch (error) {
         debugPrint('Could not persist timer after position change: $error');
         if (mounted) {
-          showAppError(
+          _showError(
               context,
               context.l10n.pick(
                 he: 'המיקום נשמר, אך מצב הטיימר לא עודכן. אם תסגור את התוכנה, כדאי לבדוק את העמדה לפני המשך.',
@@ -2880,7 +3042,7 @@ class _SoferHomeState extends State<SoferHome>
 
     switch (outcome) {
       case SmartRejected(:final message):
-        showAppError(context, context.l10n.businessMessage(message));
+        _showError(context, context.l10n.businessMessage(message));
         return false;
       case SmartNothingWritten():
         return true;
@@ -2907,7 +3069,7 @@ class _SoferHomeState extends State<SoferHome>
         } catch (error) {
           debugPrint('Could not persist smart checkpoint: $error');
           if (mounted) {
-            showAppError(
+            _showError(
                 context,
                 context.l10n.pick(
                   he: 'לא ניתן לשמור את השורה. הטיימר נשאר פעיל; נסה שוב לאחר פינוי מקום.',
@@ -2974,7 +3136,7 @@ class _SoferHomeState extends State<SoferHome>
       } catch (error) {
         debugPrint('Could not persist partial smart line: $error');
         if (mounted) {
-          showAppError(
+          _showError(
               context,
               context.l10n.pick(
                 he: 'לא ניתן לשמור את זמן השורה החלקית. הטיימר נשאר פעיל; נסה שוב לאחר פינוי מקום.',
@@ -3012,7 +3174,7 @@ class _SoferHomeState extends State<SoferHome>
     if (finishCurrentLine) {
       final positionError = _tefillinPositionError(slotIndex: current.page);
       if (positionError != null) {
-        showAppError(context, positionError);
+        _showError(context, positionError);
         return false;
       }
       final carried = PartialLineRecording.carriedTime(
@@ -3021,7 +3183,7 @@ class _SoferHomeState extends State<SoferHome>
         current,
       );
       if (remaining.inSeconds <= 0 && carried == Duration.zero) {
-        showAppError(
+        _showError(
           context,
           context.l10n.pick(
             he: 'לא נמדד זמן בשורה הנוכחית.',
@@ -3055,11 +3217,11 @@ class _SoferHomeState extends State<SoferHome>
 
     switch (outcome) {
       case SmartRejected(:final message):
-        showAppError(context, context.l10n.businessMessage(message));
+        _showError(context, context.l10n.businessMessage(message));
         return false;
       case SmartNothingWritten():
         if (!_smartSavedAny) {
-          showAppError(
+          _showError(
             context,
             context.l10n.pick(
               he: "לא נרשמה התקדמות בכתיבה",
@@ -3121,7 +3283,7 @@ class _SoferHomeState extends State<SoferHome>
         } catch (error) {
           debugPrint('Could not persist smart session: $error');
           if (mounted) {
-            showAppError(
+            _showError(
                 context,
                 context.l10n.pick(
                   he: 'לא ניתן לשמור את הסשן. הטיימר נשאר פעיל; נסה שוב לאחר פינוי מקום.',
@@ -3449,7 +3611,7 @@ class _SoferHomeState extends State<SoferHome>
     } catch (error) {
       debugPrint('Project edit failed: $error');
       if (mounted) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
               he: 'שמירת שינויי הפרויקט לא הושלמה.',
@@ -3479,7 +3641,7 @@ class _SoferHomeState extends State<SoferHome>
                   (_clock.isActive ||
                       _timerCheckpointSaving ||
                       _stoppingTimer)))) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
               he: 'יש לסיים ולשמור את ישיבת הכתיבה לפני סגירת הפרויקט.',
@@ -3495,7 +3657,7 @@ class _SoferHomeState extends State<SoferHome>
     } catch (error) {
       debugPrint('Project status save failed: $error');
       if (mounted) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
               he: 'מצב הפרויקט לא נשמר. אפשר לנסות שוב.',
@@ -3543,7 +3705,7 @@ class _SoferHomeState extends State<SoferHome>
     } catch (error) {
       debugPrint('Project deletion failed: $error');
       if (mounted) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
               he: 'מחיקת הפרויקט לא הושלמה.',
@@ -3567,7 +3729,7 @@ class _SoferHomeState extends State<SoferHome>
   Future<bool> _canDeleteProject(Project project) async {
     if (_clock.isActive && _selectedProject?.id == project.id) {
       if (mounted) {
-        showAppError(
+        _showError(
           context,
           context.l10n.pick(
             he: 'אי אפשר למחוק את הפרויקט בזמן שטיימר הכתיבה שלו פעיל. יש לעצור ולשמור את הישיבה תחילה.',
@@ -3826,7 +3988,7 @@ class _SoferHomeState extends State<SoferHome>
             } catch (error) {
               debugPrint('Project update from summary failed: $error');
               if (!context.mounted) return;
-              showAppError(
+              _showError(
                   context,
                   context.l10n.pick(
                     he: 'שמירת שינויי הפרויקט לא הושלמה.',
@@ -3879,7 +4041,7 @@ class _SoferHomeState extends State<SoferHome>
       return mounted;
     } catch (error) {
       if (mounted) {
-        showAppError(
+        _showError(
             context,
             context.l10n.pick(
               he: 'לא ניתן להגדיל את החלון. נסה שוב; נתוני הישיבה נשמרו.',
@@ -3941,7 +4103,7 @@ class _SoferHomeState extends State<SoferHome>
         } else if (_selectedProject != null) {
           _isSmartWorkflow ? _initSmartSession() : _startTimer();
         } else {
-          showAppNote(
+          _showNote(
             context,
             context.l10n.pick(
               he: "יש לבחור פרויקט לפני התחלת ישיבה",
@@ -3986,7 +4148,7 @@ class _SoferHomeState extends State<SoferHome>
       onMicrophoneRecovered: () {
         _logVoice(VoiceLogEntry.microphoneBack);
         if (mounted) {
-          showAppNote(
+          _showNote(
             context,
             context.l10n.pick(
               he: 'המיקרופון חזר לפעול. הפקודות הקוליות פעילות.',
@@ -3998,7 +4160,7 @@ class _SoferHomeState extends State<SoferHome>
       },
       onMicrophoneError: () {
         _logVoice(VoiceLogEntry.microphoneFailed);
-        showAppError(
+        _showError(
         context,
         PlatformSupport.isWindows
             ? context.l10n.pick(
@@ -4206,7 +4368,7 @@ class _SoferHomeState extends State<SoferHome>
 
   void _showVoiceUndoError(Object error) {
     if (!mounted) return;
-    showAppError(
+    _showError(
       context,
       context.l10n.pick(
         he: 'הביטול לא נשמר: $error',
@@ -4463,26 +4625,38 @@ class _SoferHomeState extends State<SoferHome>
       );
     }
 
-    if (_journalSettings.useAsHome &&
-        !_journalHomeTemporarilyHidden &&
-        !_clock.isActive) {
+    if (_journalIsHome) {
+      final journal = WritingJournalScreen(
+        onHistoryCommitted: _acceptJournalHistory,
+        projects: projects,
+        history: history,
+        onProjectCreated: _saveExternalProject,
+        onSave: _recordEntry,
+        embedded: true,
+        onOpenTimer: () => setState(() => _journalHomeTemporarilyHidden = true),
+      );
+      if (SoferTokens.of(context).blocks) {
+        return _blocksFrame(Scaffold(body: journal));
+      }
       return Scaffold(
         appBar: _homeAppBar(),
-        body: WritingJournalScreen(
-          onHistoryCommitted: _acceptJournalHistory,
-          projects: projects,
-          history: history,
-          onProjectCreated: _saveExternalProject,
-          onSave: _recordEntry,
-          embedded: true,
-          onOpenTimer: () =>
-              setState(() => _journalHomeTemporarilyHidden = true),
-        ),
+        body: journal,
         bottomNavigationBar: _homeBottomNav(),
       );
     }
 
     final homeSnapshot = _buildHomeSnapshot(today);
+
+    if (SoferTokens.of(context).blocks) {
+      return _blocksFrame(BlocksHomeBody(
+        snapshot: homeSnapshot,
+        actions: _homeActions,
+        isSmart: _isSmartWorkflow,
+        onManageProjects: _navigateToProjects,
+        onlyClosed: projects.isNotEmpty,
+        note: _noteNow,
+      ));
+    }
 
     if (homeSnapshot.projects.isEmpty && projects.isNotEmpty) {
       return Scaffold(

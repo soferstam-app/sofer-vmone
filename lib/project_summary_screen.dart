@@ -15,6 +15,7 @@ import 'project/commission_timeline.dart';
 import 'project/scroll_map.dart';
 import 'storage_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/kod_surface.dart';
 import 'widgets/sofer_widgets.dart';
 import 'widgets/confirm.dart';
 import 'widgets/feedback.dart';
@@ -155,6 +156,7 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
                   child: Text(where,
                       style: TextStyle(
                           fontFamily: t.numeralFamily,
+                          fontWeight: t.numeralWeight,
                           fontSize: 16,
                           color: t.ink)),
                 ),
@@ -343,18 +345,31 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
     });
   }
 
+  /// On the card closing a project waits in the menu, beside editing and
+  /// deleting it: it is done once, and the work below needs the room every day.
+  /// Opening one again stays in plain sight.
+  bool _closesFromMenu(Project project) =>
+      SoferTokens.of(context).blocks &&
+      widget.onSetProjectClosed != null &&
+      !project.isClosed;
+
   @override
   Widget build(BuildContext context) {
     final selected = _selectedProject;
     return Scaffold(
       appBar: AppBar(
-        title: Text(selected?.name ??
-            context.l10n.pick(he: "מרכז הפרויקט", en: "Project center")),
+        // Where the selector below shows the name in full, a cut-off copy of
+        // it above tells nothing.
+        title: Text(selected != null &&
+                !(SoferTokens.of(context).blocks && _projects.length > 1)
+            ? selected.name
+            : context.l10n.pick(he: "מרכז הפרויקט", en: "Project center")),
         actions: [
           if (selected != null)
             PopupMenuButton<String>(
               onSelected: (action) async {
                 if (action == 'edit') await _editProject(selected);
+                if (action == 'close') await _toggleProjectClosed(selected);
                 if (action == 'delete') {
                   final deleted =
                       await widget.onDeleteProject?.call(selected) ?? false;
@@ -371,6 +386,18 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
                         he: 'עריכת פרטי הפרויקט', en: 'Edit project details')),
                   ),
                 ),
+                if (_closesFromMenu(selected))
+                  PopupMenuItem(
+                    value: 'close',
+                    enabled: !_changingStatus && !_workSaving,
+                    child: ListTile(
+                      leading: const Icon(Icons.archive_outlined),
+                      title: Text(context.l10n.pick(
+                          he: 'סגור פרויקט',
+                          en: 'Close project',
+                          yi: 'שליסן דעם פּראָיעקט')),
+                    ),
+                  ),
                 if (widget.onDeleteProject != null)
                   PopupMenuItem(
                     value: 'delete',
@@ -385,7 +412,7 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
             ),
         ],
       ),
-      body: Column(
+      body: _measure(Column(
         children: [
           if (_projects.length > 1)
             Padding(
@@ -410,20 +437,23 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
               child: SegmentedButton<_ProjectSection>(
+                showSelectedIcon: !_crowded,
                 segments: [
                   ButtonSegment(
                     value: _ProjectSection.overview,
-                    icon: const Icon(Icons.insights_outlined),
+                    icon: _crowded ? null : const Icon(Icons.insights_outlined),
                     label: Text(context.l10n.pick(he: 'סקירה', en: 'Overview')),
                   ),
                   ButtonSegment(
                     value: _ProjectSection.writing,
-                    icon: const Icon(Icons.history_edu_outlined),
+                    icon: _crowded
+                        ? null
+                        : const Icon(Icons.history_edu_outlined),
                     label: Text(context.l10n.pick(he: 'הכתיבה', en: 'Writing')),
                   ),
                   ButtonSegment(
                     value: _ProjectSection.details,
-                    icon: const Icon(Icons.tune_outlined),
+                    icon: _crowded ? null : const Icon(Icons.tune_outlined),
                     label: Text(context.l10n.pick(he: 'פרטים', en: 'Details')),
                   ),
                 ],
@@ -432,7 +462,7 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
                     setState(() => _section = value.first),
               ),
             ),
-            if (widget.onSetProjectClosed != null)
+            if (widget.onSetProjectClosed != null && !_closesFromMenu(selected))
               OutlinedButton.icon(
                 onPressed: _changingStatus || _workSaving
                     ? null
@@ -477,9 +507,18 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
             ),
           ],
         ],
-      ),
+      )),
     );
   }
+
+  /// Three names and three pictures do not fit beside one another on a phone in
+  /// the large type of the card. The names stay.
+  bool get _crowded =>
+      SoferTokens.of(context).blocks && MediaQuery.sizeOf(context).width < 520;
+
+  Widget _measure(Widget body) => SoferTokens.of(context).blocks
+      ? SoferPage(maxWidth: 980, child: body)
+      : body;
 
   Future<void> _toggleProjectClosed(Project project) async {
     if (_changingStatus) return;
@@ -568,7 +607,7 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
           ProjectType.tefillin =>
             context.l10n.pick(he: 'תפילין', en: 'Tefillin'),
         };
-    return ListView(
+    final list = ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
         Row(
@@ -589,6 +628,7 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
         Card(
           child: Column(
             children: [
+              if (t.blocks) const SizedBox(height: 6),
               _detailRow(context.l10n.pick(he: 'שם', en: 'Name'), project.name),
               _detailRow(context.l10n.pick(he: 'סוג', en: 'Type'), typeName()),
               if (project.clientEmail case final email? when email.isNotEmpty)
@@ -609,6 +649,7 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
         Card(
           child: Column(
             children: [
+              if (t.blocks) const SizedBox(height: 6),
               if (project.type.isPaged) ...[
                 _detailRow(
                     context.l10n.pick(he: 'עמודים בספר', en: 'Sefer pages'),
@@ -639,16 +680,25 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
         ),
       ],
     );
+    return t.blocks ? SoferPage(maxWidth: 760, child: list) : list;
   }
 
-  Widget _detailRow(String label, String value) => ListTile(
-        dense: true,
-        title: Text(label),
-        trailing: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 220),
-          child: Text(value, textAlign: TextAlign.end),
-        ),
+  Widget _detailRow(String label, String value) {
+    if (SoferTokens.of(context).blocks) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: SoferStatRow(label, value),
       );
+    }
+    return ListTile(
+      dense: true,
+      title: Text(label),
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 220),
+        child: Text(value, textAlign: TextAlign.end),
+      ),
+    );
+  }
 
   /// What proofreading on this commission is waiting on, in a line.
   ///
@@ -706,6 +756,13 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
           ].join(' · ');
 
     return OutlinedButton.icon(
+      // Two lines high, so its ends are not round but only its corners.
+      style: SoferTokens.of(context).blocks
+          ? ButtonStyle(
+              backgroundBuilder: KodFace.layer(KodButtonTone.light, radius: 18),
+              shape: WidgetStatePropertyAll(RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18))))
+          : null,
       icon: const Icon(Icons.payments_outlined),
       onPressed: () async {
         final changed = await showPaymentSheet(
@@ -1089,6 +1146,7 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
                       .pick(he: "העבודה הושלמה", en: "The project is complete"),
               style: TextStyle(
                   fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
                   fontSize: 21,
                   height: 1.4,
                   color: project.plannedUnits == null ? t.caution : t.inkMuted),
@@ -1134,6 +1192,7 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
                         "${(MegillahFormat.displayedProgress(project, estimate.progress) * 100).toStringAsFixed(0)}%",
                         style: TextStyle(
                             fontFamily: t.numeralFamily,
+                            fontWeight: t.numeralWeight,
                             fontSize: 27,
                             height: 1,
                             color: t.accent)),
@@ -1186,7 +1245,7 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
           ),
         ],
 
-        const SoferRule(),
+        SoferRule(strong: t.blocks),
 
         // Two columns: the work on one side, the money on the other.
         LayoutBuilder(builder: (context, box) {
@@ -1259,6 +1318,29 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
             ),
           );
 
+          if (t.blocks) {
+            // Two sheets on the card, one under the other on a phone.
+            Widget sheet(Widget child) => KodPaper(child: child);
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+              child: box.maxWidth <= 620
+                  ? Column(children: [
+                      sheet(work),
+                      const SizedBox(height: 14),
+                      sheet(money),
+                    ])
+                  : IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: sheet(work)),
+                          const SizedBox(width: 16),
+                          Expanded(child: sheet(money)),
+                        ],
+                      ),
+                    ),
+            );
+          }
           if (box.maxWidth <= 620) {
             return Column(children: [work, const SoferRule(), money]);
           }
@@ -1284,41 +1366,34 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
         // button at the end of a line of text the map was not found at all —
         // and the line of text beside it only repeated what the sentence above
         // already says.
-        InkWell(
+        SoferListRow(
           onTap: () => _openMap(project),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-            child: Row(
-              children: [
-                Icon(Icons.grid_view, size: 20, color: t.accent),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                          context.l10n
-                              .pick(he: "מפת העבודה", en: "Project map"),
-                          style: TextStyle(
-                              fontFamily: t.numeralFamily,
-                              fontSize: 17,
-                              color: t.ink)),
-                      const SizedBox(height: 2),
-                      Text(_mapSubtitle(project),
-                          style: TextStyle(
-                              fontFamily: t.labelFamily,
-                              fontSize: 12,
-                              color: t.inkMuted)),
-                    ],
-                  ),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+          child: Row(
+            children: [
+              Icon(Icons.grid_view, size: 20, color: t.accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(context.l10n.pick(he: "מפת העבודה", en: "Project map"),
+                        style: TextStyle(
+                            fontFamily: t.numeralFamily,
+                            fontWeight: t.numeralWeight,
+                            fontSize: 17,
+                            color: t.ink)),
+                    const SizedBox(height: 2),
+                    Text(_mapSubtitle(project),
+                        style: TextStyle(
+                            fontFamily: t.labelFamily,
+                            fontSize: 12,
+                            color: t.inkMuted)),
+                  ],
                 ),
-                Icon(
-                    Directionality.of(context) == TextDirection.rtl
-                        ? Icons.chevron_left
-                        : Icons.chevron_right,
-                    color: t.inkFaint),
-              ],
-            ),
+              ),
+              Icon(Icons.chevron_right, color: t.inkFaint),
+            ],
           ),
         ),
         const SoferRule(strong: true),
@@ -1373,9 +1448,13 @@ class _ProjectSummaryScreenState extends State<ProjectSummaryScreen> {
       var grouping = _boardGrouping;
       Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => Scaffold(
-          backgroundColor: SoferTokens.of(context).paper,
+          backgroundColor: SoferTokens.of(context).blocks
+              ? Colors.transparent
+              : SoferTokens.of(context).paper,
           appBar: AppBar(
-            backgroundColor: SoferTokens.of(context).paper,
+            backgroundColor: SoferTokens.of(context).blocks
+                ? Colors.transparent
+                : SoferTokens.of(context).paper,
             foregroundColor: SoferTokens.of(context).ink,
             elevation: 0,
             title: Text(context.l10n.pick(he: "מפת העבודה", en: "Project map")),

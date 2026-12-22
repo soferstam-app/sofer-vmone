@@ -1261,7 +1261,7 @@
         {
           "id": "journal-add",
           "question": "How do you add work to a specific day in the calendar?",
-          "answerMarkdown": "Go to the desired week and click on \"Add entry\" on the appropriate day. An editor will open inside the diary: select a project, fill in a range of pages and lines or quantity, time if known and comments, and click \"Save line\". For a partial mezuzah, a tefillin passage or a choice of words, click \"full form\". You can create the first project in it; The selected day is saved.",
+          "answerMarkdown": "Go to the desired week and click on \"Add entry\" on the appropriate day. An editor will open inside the diary: select a project, fill in a range of pages and lines or quantity, time if known and comments, and click \"Save line\". For a partial mezuzah, a tefillin passage or a choice of words, click \"full form\". You can create the first project in it; The selected day is saved. The time can be given as a duration in minutes or as start and end hours.",
           "keywords": [
             "diary",
             "a week",
@@ -1312,7 +1312,7 @@
         {
           "id": "journal-columns",
           "question": "How do you change the calendar columns and dates?",
-          "answerMarkdown": "In \"Settings\" and then \"Writing Diary\" you can choose columns, number of empty lines per day and Hebrew, foreign date display or both. These settings are used by the log and its output. Selecting a view does not change the write records themselves.",
+          "answerMarkdown": "In \"Settings\" and then \"Writing Diary\" you can choose columns, number of empty lines per day and Hebrew, foreign date display or both. These settings are used by the log and its output. Selecting a view does not change the write records themselves. The \"Writing hours\" column shows from when to when each entry was written, and at the end of each day when you came in, when you left and how long the breaks were. An entry with only a duration has no hours, because they are not known.",
           "keywords": [
             "diary",
             "a week",

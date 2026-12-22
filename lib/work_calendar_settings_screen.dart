@@ -8,6 +8,7 @@ import 'theme/app_theme.dart';
 import 'l10n/app_localizations.dart';
 import 'settings/work_day_exception_dialog.dart';
 import 'widgets/feedback.dart';
+import 'widgets/sofer_widgets.dart';
 
 /// Which days the writer actually sits down to write.
 ///
@@ -147,17 +148,18 @@ class _WorkCalendarSettingsScreenState
     return Scaffold(
       appBar: AppBar(
           title: Text(context.l10n.pick(he: "ימי עבודה", en: "Workdays")),
-          centerTitle: true),
+          centerTitle: !SoferTokens.of(context).blocks),
       // The same content in both layouts — a phone scrolls one column, a desktop
       // window gets a readable measure instead of stretched-out rows.
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: ListView(
-            children: [
+            children: soferGroups(context, [
               _intro(),
               ..._personalExceptions(),
               _fixedDaysCard(),
+              if (SoferTokens.of(context).blocks) const Divider(),
               _sectionTitle(context.l10n.pick(he: "סוף שבוע", en: "Weekend")),
               _weightTile(
                 icon: Icons.weekend,
@@ -277,7 +279,7 @@ class _WorkCalendarSettingsScreenState
               ),
               ..._preview(),
               const SizedBox(height: 24),
-            ],
+            ]),
           ),
         ),
       ),
@@ -318,12 +320,14 @@ class _WorkCalendarSettingsScreenState
     // heavier rule, rather than a raised card floating on it.
     if (t.isRules) {
       return Container(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: t.ruleStrong),
-            bottom: BorderSide(color: t.ruleStrong),
-          ),
-        ),
+        decoration: t.blocks
+            ? null
+            : BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: t.ruleStrong),
+                  bottom: BorderSide(color: t.ruleStrong),
+                ),
+              ),
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -343,6 +347,7 @@ class _WorkCalendarSettingsScreenState
                   en: "Shabbat · Yom Tov · Chol HaMoed · Erev Yom Tov · Purim and Shushan Purim · Tisha B’Av and Erev Tisha B’Av"),
               style: TextStyle(
                   fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
                   fontSize: 17,
                   height: 1.7,
                   color: t.ink),
@@ -494,16 +499,19 @@ class _WorkCalendarSettingsScreenState
     }).toList();
   }
 
-  Widget _sectionTitle(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: Text(
-          text,
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.primary,
+  Widget _sectionTitle(String text) => SoferTokens.of(context).blocks
+      ? SoferSectionTitle(text,
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6))
+      : Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(
+            text,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: Theme.of(context).colorScheme.primary,
+            ),
           ),
-        ),
-      );
+        );
 
   /// One category with its three states.
   ///

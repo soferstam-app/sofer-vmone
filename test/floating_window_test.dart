@@ -44,6 +44,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: theme.name);
 
+    if (theme == AppTheme.kod) return (surface: Colors.transparent, tokens: seen);
     final material = tester.widget<Material>(find
         .descendant(
             of: find.byType(FloatingTimerWindow),
@@ -54,7 +55,8 @@ void main() {
 
   testWidgets('it paints the theme\'s own paper, in every theme',
       (tester) async {
-    for (final theme in AppTheme.values) {
+    // The card of the fourth look has a test of its own below.
+    for (final theme in AppTheme.values.where((t) => t != AppTheme.kod)) {
       final r = await render(tester, theme);
       expect(r.surface, r.tokens.paper, reason: theme.name);
     }
@@ -97,5 +99,19 @@ void main() {
     // is still live here. tearDown runs after the framework checks for pending
     // timers, which is too late.
     clock.dispose();
+  });
+
+  testWidgets('on the card every action is there, named and in reach',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 228);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await render(tester, AppTheme.kod);
+    for (final label in ['סיום שורה', 'הפסקה', 'סיום', 'החזר חלון']) {
+      expect(find.byTooltip(label), findsOneWidget, reason: label);
+      expect(tester.getRect(find.text(label)).bottom, lessThan(228));
+    }
+    expect(find.text('זמן עבודה'), findsOneWidget);
+    expect(find.text('זמן השורה'), findsOneWidget);
   });
 }

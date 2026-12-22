@@ -18,6 +18,7 @@ import 'hebrew_utils.dart';
 import 'storage_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/hebrew_date_picker.dart';
+import 'widgets/kod_surface.dart';
 import 'widgets/sofer_widgets.dart';
 import 'format.dart';
 import 'summary/history_editor.dart';
@@ -123,8 +124,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
     }
     final bounds = switch (_period) {
       _SummaryPeriod.day => (first: date, days: 1),
-      _SummaryPeriod.week =>
-        (first: WritingJournalLogic.weekStart(date), days: 7),
+      _SummaryPeriod.week => (
+          first: WritingJournalLogic.weekStart(date),
+          days: 7
+        ),
       _SummaryPeriod.month => hebrewMonthBounds(date),
     };
     final first = CalendarDays.dayNumber(bounds.first);
@@ -160,7 +163,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(context.l10n.pick(he: "סיכומים", en: "Summary")),
-        centerTitle: true,
+        centerTitle: !SoferTokens.of(context).blocks,
         actions: [
           IconButton(
             icon: const Icon(Icons.edit_note),
@@ -175,35 +178,38 @@ class _SummaryScreenState extends State<SummaryScreen> {
           Expanded(
             child: projectGroups.isEmpty
                 ? _buildEmptyState()
-                : ListView.builder(
-                    // The ruled entries carry their own padding so their rules
-                    // reach both edges; the cards keep their inset.
-                    padding: EdgeInsets.symmetric(
-                        horizontal: SoferTokens.of(context).isRules ? 0 : 16),
-                    // Work whose commission has since been deleted is still
-                    // work that was done, and it was deliberately recorded.
-                    // Filtering the group out left a day that plainly had
-                    // sittings showing an empty list and no explanation, so
-                    // the group is shown and named instead.
-                    itemCount: projectGroups.length,
-                    itemBuilder: (context, index) {
-                      final entry = projectGroups[index];
-                      final project = projectsById[entry.key] ??
-                          Project(
-                            id: entry.key,
-                            name: context.l10n.pick(
-                              he: 'פרויקט שנמחק',
-                              en: 'Deleted project',
-                            ),
-                            type: ProjectType.sefer,
-                            price: 0,
-                            expenses: 0,
-                            targetDaily: 0,
-                            targetMonthly: 0,
-                          );
-                      return _buildProjectSummaryCard(project, entry.value);
-                    },
-                  ),
+                : SoferPage(
+                    maxWidth:
+                        SoferTokens.of(context).blocks ? 900 : double.infinity,
+                    child: ListView.builder(
+                      // The ruled entries carry their own padding so their rules
+                      // reach both edges; the cards keep their inset.
+                      padding: EdgeInsets.symmetric(
+                          horizontal: SoferTokens.of(context).isRules ? 0 : 16),
+                      // Work whose commission has since been deleted is still
+                      // work that was done, and it was deliberately recorded.
+                      // Filtering the group out left a day that plainly had
+                      // sittings showing an empty list and no explanation, so
+                      // the group is shown and named instead.
+                      itemCount: projectGroups.length,
+                      itemBuilder: (context, index) {
+                        final entry = projectGroups[index];
+                        final project = projectsById[entry.key] ??
+                            Project(
+                              id: entry.key,
+                              name: context.l10n.pick(
+                                he: 'פרויקט שנמחק',
+                                en: 'Deleted project',
+                              ),
+                              type: ProjectType.sefer,
+                              price: 0,
+                              expenses: 0,
+                              targetDaily: 0,
+                              targetMonthly: 0,
+                            );
+                        return _buildProjectSummaryCard(project, entry.value);
+                      },
+                    )),
           ),
           _buildBottomButtons(),
         ],
@@ -223,9 +229,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
       _SummaryPeriod.week => _weekLabel(),
     };
     final isWeek = _period == _SummaryPeriod.week;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Container(
-      decoration: t.isCards
+      decoration: t.isCards || t.blocks
           ? null
           : BoxDecoration(
               border: Border(bottom: BorderSide(color: t.ruleStrong))),
@@ -238,7 +243,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                   he: 'השבוע הקודם',
                   en: 'Previous week',
                   yi: 'פֿריִערדיקע וואָך'),
-              icon: Icon(rtl ? Icons.chevron_right : Icons.chevron_left),
+              icon: Icon(Icons.chevron_left),
               onPressed: () => _moveWeek(-7),
             )
           else if (t.isCards) ...[
@@ -250,6 +255,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                 textAlign: isWeek ? TextAlign.center : TextAlign.start,
                 style: TextStyle(
                     fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
                     fontSize: isWeek ? 16 : 20,
                     color: t.isCards ? t.accent : t.ink)),
           ),
@@ -257,7 +263,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
             IconButton(
               tooltip: context.l10n.pick(
                   he: 'השבוע הבא', en: 'Next week', yi: 'קומענדיקע וואָך'),
-              icon: Icon(rtl ? Icons.chevron_left : Icons.chevron_right),
+              icon: Icon(Icons.chevron_right),
               onPressed: () => _moveWeek(7),
             ),
           PopupMenuButton<_SummaryPeriod>(
@@ -271,11 +277,28 @@ class _SummaryScreenState extends State<SummaryScreen> {
               for (final period in _SummaryPeriod.values)
                 PopupMenuItem(value: period, child: Text(_periodLabel(period))),
             ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-              child: Text('${_periodLabel(_period)} ▾',
-                  style: TextStyle(fontSize: 13, color: t.accent)),
-            ),
+            child: t.blocks
+                ? KodFace(
+                    tone: KodButtonTone.light,
+                    depth: 4,
+                    radius: 20,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 18, vertical: 8),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text(_periodLabel(_period),
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.w700)),
+                        const Icon(Icons.expand_more, size: 22),
+                      ]),
+                    ),
+                  )
+                : Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                    child: Text('${_periodLabel(_period)} ▾',
+                        style: TextStyle(fontSize: 13, color: t.accent)),
+                  ),
           ),
         ],
       ),
@@ -328,32 +351,41 @@ class _SummaryScreenState extends State<SummaryScreen> {
 
   Widget _buildEmptyState() {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0.0, end: 1.0),
-            duration: const Duration(milliseconds: 600),
-            curve: Curves.elasticOut,
-            builder: (context, value, child) {
-              return Transform.scale(scale: value, child: child);
-            },
-            child: Icon(Icons.auto_awesome,
-                size: 64, color: SoferTokens.of(context).caution),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            context.l10n.pick(
-              he: "כל זמן שהנר דולק אפשר לכתוב",
-              en: "While the candle is burning, there is still time to write",
-            ),
-            style: TextStyle(
-                fontSize: 18,
-                fontStyle: FontStyle.italic,
-                color: SoferTokens.of(context).inkMuted),
-          ),
-        ],
-      ),
+      child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: const Duration(milliseconds: 600),
+                curve: Curves.elasticOut,
+                builder: (context, value, child) {
+                  return Transform.scale(scale: value, child: child);
+                },
+                child: Icon(
+                    SoferTokens.of(context).blocks
+                        ? Icons.edit_outlined
+                        : Icons.auto_awesome,
+                    size: 64,
+                    color: SoferTokens.of(context).caution),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                context.l10n.pick(
+                  he: "כל זמן שהנר דולק אפשר לכתוב",
+                  en: "While the candle is burning, there is still time to write",
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 18,
+                    fontStyle: SoferTokens.of(context).blocks
+                        ? null
+                        : FontStyle.italic,
+                    color: SoferTokens.of(context).inkMuted),
+              ),
+            ],
+          )),
     );
   }
 
@@ -383,6 +415,63 @@ class _SummaryScreenState extends State<SummaryScreen> {
     // dangling "יעד יומי ·" was the defect.
     final hasTarget = remainingText.isNotEmpty;
 
+    final entry = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(project.name,
+            style: TextStyle(
+                fontFamily: t.numeralFamily,
+                fontWeight: t.numeralWeight,
+                fontSize: 17,
+                color: t.inkMuted)),
+        const SizedBox(height: 3),
+        // On its own line rather than opposite the name: the figure can be
+        // "3 עמודים ו-12 שורות", which set beside a long project name
+        // overflowed the row.
+        Text(outputText,
+            style: TextStyle(
+                fontFamily: t.numeralFamily,
+                fontWeight: t.numeralWeight,
+                fontSize: 26,
+                height: 1.15,
+                color: t.ink)),
+        const SizedBox(height: 12),
+        SoferStatRow(context.l10n.pick(he: "זמן עבודה", en: "Writing time"),
+            _writingTimeLabel(worked, someWithoutTime)),
+        if (timeDetails.hasDetails) Text(_timeBreakdownLabel(timeDetails)),
+        if (avgTimeText.isNotEmpty)
+          SoferStatRow(
+              context.l10n.pick(he: "ממוצע", en: "Average"), avgTimeText),
+        SoferStatRow(context.l10n.pick(he: "רווח נקי", en: "Net profit"),
+            formatMoneyExact(profit, project.currency)),
+        if (hourlyRate != null)
+          SoferStatRow(context.l10n.pick(he: "שכר לשעה", en: "Hourly rate"),
+              formatMoney(hourlyRate, project.currency),
+              emphasise: true, last: !hasTarget),
+        if (hasTarget) ...[
+          const SizedBox(height: 14),
+          SoferProgress(progressPercent),
+          const SizedBox(height: 6),
+          Text(
+            context.l10n.pick(
+              he: "יעד יומי · $remainingText",
+              en: "Daily target · $remainingText",
+            ),
+            style: TextStyle(
+              fontFamily: t.labelFamily,
+              fontSize: 12,
+              color: met ? t.positive : t.inkMuted,
+            ),
+          ),
+        ],
+      ],
+    );
+    if (t.blocks) {
+      return SoferSheet(
+        padding: const EdgeInsets.fromLTRB(22, 16, 22, 18),
+        child: entry,
+      );
+    }
     return Container(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: t.ruleStrong)),
@@ -390,55 +479,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
       // Its own horizontal padding, so the rule runs the full width of the
       // screen the way ruling runs the full width of a page.
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(project.name,
-              style: TextStyle(
-                  fontFamily: t.numeralFamily,
-                  fontSize: 17,
-                  color: t.inkMuted)),
-          const SizedBox(height: 3),
-          // On its own line rather than opposite the name: the figure can be
-          // "3 עמודים ו-12 שורות", which set beside a long project name
-          // overflowed the row.
-          Text(outputText,
-              style: TextStyle(
-                  fontFamily: t.numeralFamily,
-                  fontSize: 26,
-                  height: 1.15,
-                  color: t.ink)),
-          const SizedBox(height: 12),
-          SoferStatRow(context.l10n.pick(he: "זמן עבודה", en: "Writing time"),
-              _writingTimeLabel(worked, someWithoutTime)),
-          if (timeDetails.hasDetails) Text(_timeBreakdownLabel(timeDetails)),
-          if (avgTimeText.isNotEmpty)
-            SoferStatRow(
-                context.l10n.pick(he: "ממוצע", en: "Average"), avgTimeText),
-          SoferStatRow(context.l10n.pick(he: "רווח נקי", en: "Net profit"),
-              formatMoneyExact(profit, project.currency)),
-          if (hourlyRate != null)
-            SoferStatRow(context.l10n.pick(he: "שכר לשעה", en: "Hourly rate"),
-                formatMoney(hourlyRate, project.currency),
-                emphasise: true, last: !hasTarget),
-          if (hasTarget) ...[
-            const SizedBox(height: 14),
-            SoferProgress(progressPercent),
-            const SizedBox(height: 6),
-            Text(
-              context.l10n.pick(
-                he: "יעד יומי · $remainingText",
-                en: "Daily target · $remainingText",
-              ),
-              style: TextStyle(
-                fontFamily: t.labelFamily,
-                fontSize: 12,
-                color: met ? t.positive : t.inkMuted,
-              ),
-            ),
-          ],
-        ],
-      ),
+      child: entry,
     );
   }
 
@@ -719,7 +760,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
   Widget _buildBottomButtons() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      color: SoferTokens.of(context).paper,
+      color:
+          SoferTokens.of(context).blocks ? null : SoferTokens.of(context).paper,
       // Five actions do not fit across a phone; scroll rather than overflow.
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -794,10 +836,12 @@ class _SummaryScreenState extends State<SummaryScreen> {
           IconButton(
             onPressed: onTap,
             icon: Icon(icon),
-            style: IconButton.styleFrom(
-              backgroundColor: SoferTokens.of(context).paper,
-              foregroundColor: SoferTokens.of(context).accent,
-            ),
+            style: SoferTokens.of(context).blocks
+                ? null
+                : IconButton.styleFrom(
+                    backgroundColor: SoferTokens.of(context).paper,
+                    foregroundColor: SoferTokens.of(context).accent,
+                  ),
           ),
           Text(
             label,
@@ -864,7 +908,8 @@ class _SummaryScreenState extends State<SummaryScreen> {
                     ],
                   ),
                   const Divider(),
-                  DropdownButton<int>(
+                  SoferPickerField(
+                      child: DropdownButton<int>(
                     value: years.contains(currentYear) ? currentYear : years[0],
                     items: years.map((y) {
                       return DropdownMenuItem(
@@ -879,8 +924,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
                         setState(() {});
                       }
                     },
-                  ),
-                  DropdownButton<int>(
+                  )),
+                  SoferPickerField(
+                      child: DropdownButton<int>(
                     value: months.contains(currentMonth) ? currentMonth : 1,
                     items: months.map((m) {
                       return DropdownMenuItem(
@@ -896,9 +942,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
                         setState(() {});
                       }
                     },
-                  ),
+                  )),
                   if (!tempViewByMonth)
-                    DropdownButton<int>(
+                    SoferPickerField(
+                        child: DropdownButton<int>(
                       value: days.contains(currentDay) ? currentDay : 1,
                       items: days.map((d) {
                         return DropdownMenuItem(
@@ -914,7 +961,7 @@ class _SummaryScreenState extends State<SummaryScreen> {
                           setState(() {});
                         }
                       },
-                    ),
+                    )),
                 ],
               ),
               actions: [

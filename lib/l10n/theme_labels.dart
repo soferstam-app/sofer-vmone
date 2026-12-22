@@ -6,6 +6,8 @@ extension ThemeLabels on AppLocalizations {
         AppTheme.modern => pick(he: theme.label, en: 'Modern', yi: 'מאָדערן'),
         AppTheme.klaf => pick(he: theme.label, en: 'Parchment', yi: 'קלף'),
         AppTheme.layla => pick(he: theme.label, en: 'Night', yi: 'נאַכט'),
+        AppTheme.kod => pick(
+            he: theme.label, en: 'Kod HaSofer', yi: 'קוד הסופר'),
       };
 
   String themeDescription(AppTheme theme) => switch (theme) {
@@ -21,5 +23,9 @@ extension ThemeLabels on AppLocalizations {
             he: theme.description,
             en: 'Charcoal and brass for writing at night',
             yi: 'טונקל־גרוי מיט מעש־קאָליר פֿאַרן שרײַבן בײַ נאַכט'),
+        AppTheme.kod => pick(
+            he: theme.description,
+            en: 'Kraft card, a ring of light, and buttons that press',
+            yi: 'קאַרטאָן, אַ ליכטיקער רינג, און קנעפּלעך וואָס דריקן זיך אַראָפּ'),
       };
 }

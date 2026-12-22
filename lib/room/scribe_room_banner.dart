@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 import '../widgets/feedback.dart';
+import '../widgets/kod_surface.dart';
 import 'scribe_room_runtime.dart';
 
 /// Always-visible identity strip above every scribe's workspace. The name is
@@ -24,20 +25,27 @@ class ScribeRoomProfileBanner extends StatelessWidget
     final isPrimary = session.isPrimary;
     final profileName = session.profile.name;
     final narrow = MediaQuery.sizeOf(context).width < 520;
-    return Material(
-      color: t.paper,
+    final strip = Material(
+      // On the card, the name is written on the card.
+      color: t.blocks ? Colors.transparent : t.paper,
       child: Container(
         height: preferredSize.height,
-        padding: EdgeInsetsDirectional.fromSTEB(narrow ? 12 : 18, 6, 8, 6),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: t.accent, width: 2),
-          ),
-        ),
+        padding: t.blocks
+            ? EdgeInsets.symmetric(horizontal: narrow ? 14 : 48, vertical: 6)
+            : EdgeInsetsDirectional.fromSTEB(narrow ? 12 : 18, 6, 8, 6),
+        decoration: t.blocks
+            ? null
+            : BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: t.accent, width: 2),
+                ),
+              ),
         child: Row(
+          spacing: t.blocks ? 8 : 0,
           children: [
-            Icon(Icons.person_outline, size: narrow ? 24 : 28, color: t.accent),
-            const SizedBox(width: 8),
+            if (!t.blocks)
+              Icon(Icons.person_outline, size: narrow ? 24 : 28, color: t.accent),
+            if (!t.blocks) const SizedBox(width: 8),
             Expanded(
               child: Semantics(
                 header: true,
@@ -76,7 +84,7 @@ class ScribeRoomProfileBanner extends StatelessWidget
                       he: 'ראשי', en: 'Primary', yi: 'הויפּט'),
                   style: TextStyle(
                     fontFamily: t.labelFamily,
-                    fontSize: 11,
+                    fontSize: t.blocks ? 15 : 11,
                     fontWeight: FontWeight.w600,
                     color: t.ink,
                   ),
@@ -144,6 +152,18 @@ class ScribeRoomProfileBanner extends StatelessWidget
           ],
         ),
       ),
+    );
+    if (!t.blocks) return strip;
+    return IconButtonTheme(
+      data: IconButtonThemeData(
+        style: ButtonStyle(
+          backgroundBuilder:
+              KodFace.layer(KodButtonTone.light, depth: 3, radius: 14),
+          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        ),
+      ),
+      child: strip,
     );
   }
 }

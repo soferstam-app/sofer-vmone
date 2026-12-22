@@ -13,6 +13,7 @@ import 'package:sofer_vmone/logic/onboarding.dart';
 import 'package:sofer_vmone/l10n/app_localizations.dart';
 import 'package:sofer_vmone/onboarding/onboarding_screen.dart';
 import 'package:sofer_vmone/theme/app_theme.dart';
+import 'package:sofer_vmone/widgets/kod_surface.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -174,7 +175,14 @@ void main() {
 
         final tokens = AppThemeBuilder.build(theme).extension<SoferTokens>()!;
         final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-        expect(scaffold.backgroundColor, tokens.paper, reason: theme.name);
+        // On the card the page has no ground of its own: the card is laid
+        // under every route.
+        expect(scaffold.backgroundColor,
+            tokens.blocks ? Colors.transparent : tokens.paper,
+            reason: theme.name);
+        expect(find.byType(KodSurface),
+            tokens.blocks ? findsOneWidget : findsNothing,
+            reason: theme.name);
       }
     });
 

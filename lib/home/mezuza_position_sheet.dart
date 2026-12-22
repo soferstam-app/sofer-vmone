@@ -4,6 +4,8 @@ import '../hebrew_utils.dart';
 import '../logic/mezuza_state.dart';
 import '../logic/production_calculator.dart';
 import '../theme/app_theme.dart';
+import '../theme/kod_look.dart';
+import '../widgets/kod_surface.dart';
 import '../l10n/app_localizations.dart';
 
 /// A short, tap-only position picker for a run of mezuzot.
@@ -29,10 +31,11 @@ class MezuzaPositionSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = SoferTokens.of(context);
     return Material(
-      color: t.paper,
+      color: t.blocks ? KodLook.of(context).paper : t.paper,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-        side: BorderSide(color: t.ruleStrong),
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(t.blocks ? 28 : 18)),
+        side: t.blocks ? BorderSide.none : BorderSide(color: t.ruleStrong),
       ),
       child: SafeArea(
         top: false,
@@ -44,7 +47,10 @@ class MezuzaPositionSheet extends StatelessWidget {
             children: [
               Text(context.l10n.pick(he: 'שינוי מיקום', en: 'Change position'),
                   style: TextStyle(
-                      fontFamily: t.numeralFamily, fontSize: 21, color: t.ink)),
+                      fontFamily: t.numeralFamily,
+                      fontWeight: t.blocks ? FontWeight.w800 : null,
+                      fontSize: 21,
+                      color: t.ink)),
               const SizedBox(height: 14),
               _section(t, context.l10n.pick(he: 'הנוכחי', en: 'Current')),
               _current(context, t),
@@ -72,12 +78,13 @@ class MezuzaPositionSheet extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 6),
         child: Text(text,
             style: TextStyle(
-                fontFamily: t.labelFamily, fontSize: 11.5, color: t.inkFaint)),
+                fontFamily: t.labelFamily,
+                fontSize: t.blocks ? 15 : 11.5,
+                color: t.inkFaint)),
       );
 
-  Widget _current(BuildContext context, SoferTokens t) => Container(
+  Widget _current(BuildContext context, SoferTokens t) => KodHere(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: BoxDecoration(border: Border.all(color: t.accent)),
         child: Row(
           children: [
             Container(
@@ -90,7 +97,10 @@ class MezuzaPositionSheet extends StatelessWidget {
             Text(
                 context.l10n.pick(he: 'מזוזה $current', en: 'Mezuzah $current'),
                 style: TextStyle(
-                    fontFamily: t.numeralFamily, fontSize: 17, color: t.ink)),
+                    fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
+                    fontSize: 17,
+                    color: t.ink)),
             const Spacer(),
             Text(
                 context.l10n.pick(
@@ -99,54 +109,53 @@ class MezuzaPositionSheet extends StatelessWidget {
                 ),
                 style: TextStyle(
                     fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
                     fontSize: 14,
                     color: t.accent)),
           ],
         ),
       );
 
-  Widget _row(BuildContext context, SoferTokens t, MezuzaSlot slot) => InkWell(
+  Widget _row(BuildContext context, SoferTokens t, MezuzaSlot slot) => KodPick(
         onTap: () => onPick(slot),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 11),
-          decoration:
-              BoxDecoration(border: Border(bottom: BorderSide(color: t.rule))),
-          child: Row(
-            children: [
-              const SizedBox(width: 17),
+        child: Row(
+          children: [
+            if (!t.blocks) const SizedBox(width: 17),
+            Text(
+                context.l10n.pick(
+                    he: 'מזוזה ${slot.index}', en: 'Mezuzah ${slot.index}'),
+                style: TextStyle(
+                    fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
+                    fontSize: 16,
+                    color: t.ink)),
+            const SizedBox(width: 12),
+            if (slot.startedOn != null)
               Text(
                   context.l10n.pick(
-                      he: 'מזוזה ${slot.index}', en: 'Mezuzah ${slot.index}'),
+                    he: 'התחיל ${formatDisplayDate(slot.startedOn!, useGregorianDates)}',
+                    en: 'Started ${formatDisplayDate(slot.startedOn!, useGregorianDates, english: true)}',
+                  ),
                   style: TextStyle(
-                      fontFamily: t.numeralFamily, fontSize: 16, color: t.ink)),
-              const SizedBox(width: 12),
-              if (slot.startedOn != null)
-                Text(
-                    context.l10n.pick(
-                      he: 'התחיל ${formatDisplayDate(slot.startedOn!, useGregorianDates)}',
-                      en: 'Started ${formatDisplayDate(slot.startedOn!, useGregorianDates, english: true)}',
-                    ),
-                    style: TextStyle(
-                        fontFamily: t.labelFamily,
-                        fontSize: 11,
-                        color: t.inkFaint)),
-              const Spacer(),
-              Text(
-                slot.state == MezuzaSlotState.partial
-                    ? context.l10n.pick(
-                        he: 'המשך משורה ${slot.resumeLine}',
-                        en: 'Continue from line ${slot.resumeLine}',
-                      )
-                    : context.l10n.pick(he: 'התחלה', en: 'Start'),
-                style: TextStyle(
-                    fontFamily: t.labelFamily,
-                    fontSize: 12.5,
-                    color: slot.state == MezuzaSlotState.partial
-                        ? t.accent
-                        : t.inkMuted),
-              ),
-            ],
-          ),
+                      fontFamily: t.labelFamily,
+                      fontSize: t.blocks ? 13 : 11,
+                      color: t.inkFaint)),
+            const Spacer(),
+            Text(
+              slot.state == MezuzaSlotState.partial
+                  ? context.l10n.pick(
+                      he: 'המשך משורה ${slot.resumeLine}',
+                      en: 'Continue from line ${slot.resumeLine}',
+                    )
+                  : context.l10n.pick(he: 'התחלה', en: 'Start'),
+              style: TextStyle(
+                  fontFamily: t.labelFamily,
+                  fontSize: t.blocks ? 14.5 : 12.5,
+                  color: slot.state == MezuzaSlotState.partial
+                      ? t.accent
+                      : t.inkMuted),
+            ),
+          ],
         ),
       );
 }

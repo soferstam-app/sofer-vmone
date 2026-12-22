@@ -39,6 +39,11 @@ class PlanExport {
 
     final doc = pw.Document(title: table.title);
 
+    // The renderer lays columns out from the left whatever the page's
+    // direction, so a Hebrew table is handed to it from its last column.
+    List<T> across<T>(List<T> cells) =>
+        table.rtl ? cells.reversed.toList() : cells;
+
     pw.Widget cell(String text,
             {bool heading = false, bool muted = false, bool strong = false}) =>
         pw.Padding(
@@ -87,13 +92,20 @@ class PlanExport {
             headerDecoration: const pw.BoxDecoration(color: PdfColors.grey200),
             cellAlignment:
                 table.rtl ? pw.Alignment.centerRight : pw.Alignment.centerLeft,
-            headers: table.headings,
+            headers: across(table.headings),
+            cellHeight: table.rowHeight,
+            columnWidths: table.widths == null
+                ? null
+                : {
+                    for (final (i, w) in across(table.widths!).indexed)
+                      i: pw.FlexColumnWidth(w)
+                  },
             headerStyle: pw.TextStyle(font: sans, fontSize: 9),
             cellStyle: pw.TextStyle(font: serif, fontSize: 10),
             // A day off is greyed rather than left to look like an oversight,
             // and a day already fallen short of is shaded so the eye finds it.
             rowDecoration: const pw.BoxDecoration(),
-            data: [for (final row in table.rows) row.cells],
+            data: [for (final row in table.rows) across(row.cells)],
             cellDecoration: (index, data, row) {
               if (row == 0 || row > table.rows.length) {
                 return const pw.BoxDecoration();

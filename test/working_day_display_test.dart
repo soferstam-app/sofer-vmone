@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sofer_vmone/hebrew_utils.dart';
+import 'package:sofer_vmone/home/blocks_home_body.dart';
 import 'package:sofer_vmone/home/cards_smart_body.dart';
 import 'package:sofer_vmone/home/ruled_home_body.dart';
 import 'package:sofer_vmone/home_screen.dart';
@@ -86,7 +87,13 @@ void main() {
   HomeSnapshot snapshot(WidgetTester tester, AppTheme theme) =>
       theme == AppTheme.modern
           ? tester.widget<CardsSmartBody>(find.byType(CardsSmartBody)).snapshot
-          : tester.widget<RuledHomeBody>(find.byType(RuledHomeBody)).snapshot;
+          : theme == AppTheme.kod
+              ? tester
+                  .widget<BlocksHomeBody>(find.byType(BlocksHomeBody))
+                  .snapshot
+              : tester
+                  .widget<RuledHomeBody>(find.byType(RuledHomeBody))
+                  .snapshot;
 
   for (final theme in AppTheme.values) {
     testWidgets('home in $theme excludes yesterday after a 02:00 boundary',

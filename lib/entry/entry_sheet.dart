@@ -17,6 +17,7 @@ import '../logic/id_generator.dart';
 import '../logic/hebrew_clock.dart';
 import '../logic/json_compat.dart';
 import '../logic/mezuza_state.dart';
+import '../logic/production_calculator.dart';
 import '../logic/session_logic.dart';
 import '../logic/tefillin_position.dart';
 import '../logic/tefillin_state.dart';
@@ -34,6 +35,10 @@ import '../logic/diagnostic_report.dart';
 import 'entry_draft.dart';
 import '../logic/tefillin_text.dart';
 import 'tefillin_words_dialog.dart';
+import '../widgets/kod_actions.dart';
+import '../widgets/kod_surface.dart';
+
+part 'entry_steps.dart';
 
 /// Carries the length of the previous clock range into "save and continue".
 /// Clock minutes wrap at midnight; 23:00–01:00 is two hours, not a negative
@@ -115,7 +120,9 @@ Future<Project?> showEntrySheet({
         initialDate: initialDate,
       );
 
-  if (asDialog) {
+  // On the card it is a screen of its own at every size: one question at a
+  // time, with the next step where the home screen has it.
+  if (asDialog && !SoferTokens.of(context).blocks) {
     return showDialog<Project>(
       context: context,
       barrierDismissible: false,
@@ -232,6 +239,31 @@ class _EntrySheetState extends State<_EntrySheet> {
   /// leaves the day's total right and the average across the units right.
   bool _sittingTimeUsed = false;
 
+  // --- One question at a time; see entry_steps.dart ---
+
+  _Question? _at;
+
+  /// Came to this question from the summary, and goes back to it.
+  bool _fromCheck = false;
+
+  /// The stored position is read from disk; until it is, it is not known
+  /// whether the starting point has to be asked for.
+  bool _positionRead = false;
+
+  /// The writer said the last mezuza was left part-written.
+  bool _stoppedPartWay = false;
+
+  /// Every tefillin parshiya that can be carried on, not only the first few.
+  bool _allOpen = false;
+  String _prefilledAmount = '';
+  String _prefilledPageTo = '';
+
+  /// The day was "previously written" when it was asked about.
+  bool _wasPrior = false;
+  KodNoteText? _said;
+
+  void _refresh(VoidCallback change) => setState(change);
+
   // The route receives a history snapshot. Entries saved without closing the
   // route must take part in its next continuation and validation as well.
   final List<WorkSession> _savedInSheet = [];
@@ -263,6 +295,8 @@ class _EntrySheetState extends State<_EntrySheet> {
     if (project != null && widget.initialDraft == null) {
       _suggestSingleContinuation(project);
       _prefillPositionFrom(project);
+    } else {
+      _positionRead = project != null || widget.projects.isEmpty;
     }
     final draft = widget.initialDraft;
     if (draft != null) _applyDraft(draft);
@@ -384,6 +418,12 @@ class _EntrySheetState extends State<_EntrySheet> {
     _tefillinContinuationKey = null;
     _prefilledPage = '';
     _prefilledLine = '';
+    _prefilledAmount = '';
+    _prefilledPageTo = '';
+    _stoppedPartWay = false;
+    _allOpen = false;
+    _at = null;
+    _fromCheck = false;
   }
 
   /// Makes the common case require no discovery: when exactly one physical
@@ -501,14 +541,22 @@ class _EntrySheetState extends State<_EntrySheet> {
   /// from. Only a sefer has one: mezuzot and tefillin are counted rather than
   /// paginated, and there is nothing there to suggest.
   Future<void> _prefillPositionFrom(Project project) async {
-    if (!project.type.isPaged) return;
+    if (!project.type.isPaged) {
+      _positionRead = true;
+      return;
+    }
     final position = await _storage.getLastPosition(project.id);
-    if (!mounted || position.isEmpty) return;
+    if (!mounted) return;
+    if (position.isEmpty) {
+      setState(() => _positionRead = true);
+      return;
+    }
     final page =
         (JsonCompat.intOrNull(position['page']) ?? 1).clamp(1, 1 << 20);
     final line =
         (JsonCompat.intOrNull(position['line']) ?? 1).clamp(1, 1 << 20);
     setState(() {
+      _positionRead = true;
       _prefilledPage = formatHebrewNumber(page);
       _prefilledLine = line.toString();
       _pageCtrl.text = _prefilledPage;
@@ -523,7 +571,11 @@ class _EntrySheetState extends State<_EntrySheet> {
   /// time is being asked something the app already knows.
   Future<void> _restoreLastProject() async {
     final id = await _storage.getLastProjectId();
-    if (id == null || !mounted) return;
+    if (!mounted) return;
+    if (id == null) {
+      setState(() => _positionRead = true);
+      return;
+    }
     for (final p in widget.projects) {
       if (p.id != id) continue;
       setState(() {
@@ -536,6 +588,22 @@ class _EntrySheetState extends State<_EntrySheet> {
       _prefillPositionFrom(p);
       return;
     }
+    setState(() => _positionRead = true);
+  }
+
+  Future<void> _chooseProject(Project? value) async {
+    setState(() {
+      _clearFields();
+      _project = value;
+      _positionRead = false;
+      _conditions.dispose();
+      _conditions = WritingConditionsController(value == null
+          ? const WritingConditions()
+          : WritingConditions.project(value));
+      _loadWordPreferences();
+      if (value != null) _suggestSingleContinuation(value);
+    });
+    if (value != null) await _prefillPositionFrom(value);
   }
 
   /// Opens a new commission without leaving the form.
@@ -561,6 +629,8 @@ class _EntrySheetState extends State<_EntrySheet> {
       _conditions.dispose();
       _conditions =
           WritingConditionsController(WritingConditions.project(created!));
+      _positionRead = true;
+      _at = null;
       _loadWordPreferences();
       _suggestSingleContinuation(created!);
     });
@@ -574,9 +644,9 @@ class _EntrySheetState extends State<_EntrySheet> {
   Future<bool> _confirmDiscard() async {
     final touched = _untilWord != null ||
         _baselineWord != null ||
-        _pageToCtrl.text.trim().isNotEmpty ||
+        _pageToCtrl.text.trim() != _prefilledPageTo ||
         _lineToCtrl.text.trim().isNotEmpty ||
-        _amountCtrl.text.trim().isNotEmpty ||
+        _amountCtrl.text.trim() != _prefilledAmount ||
         _partialLineCtrl.text.trim().isNotEmpty ||
         _pageCtrl.text.trim() != _prefilledPage ||
         _lineFromCtrl.text.trim() != _prefilledLine;
@@ -673,34 +743,11 @@ class _EntrySheetState extends State<_EntrySheet> {
     return (start: range.start, end: range.end);
   }
 
-  /// Turns what is on the form into records, and hands them to the caller.
-  ///
-  /// The reading and the rules live in [EntryBuilder], which is pure and
-  /// tested. What is left here is what genuinely needs the screen: the stretch
-  /// of time the form is set to, asking the writer about an overlap, and showing
-  /// a refusal.
-  Future<bool> _save() async {
-    final project = _project;
-    if (project == null) return false;
-    if (project.type == ProjectType.tefillin &&
-        _tefillinWords &&
-        _untilWord == null) {
-      _showFormError(context.l10n.pick(
-          he: 'יש לסמן את המילה האחרונה שסיימת לכתוב',
-          en: 'Select the last completed word'));
-      return false;
-    }
-
-    if (_conditions.error() != null) {
-      _showFormError(context.l10n.pick(
-          he: 'יש לבדוק את גובה הכתב, הטמפרטורה והלחות בתנאי הישיבה.',
-          en: 'Check letter height, temperature and humidity in session conditions.'));
-      return false;
-    }
+  /// What the form amounts to as it stands: the records, or why there are none.
+  EntryOutcome _outcome(Project project) {
     final times = _times();
     final backlogOnly = widget.isManual && _date == null;
-
-    final outcome = EntryBuilder.build(
+    return EntryBuilder.build(
       input: EntryInput(
         project: project,
         start: times.start,
@@ -737,6 +784,34 @@ class _EntrySheetState extends State<_EntrySheet> {
       ),
       history: _history,
     );
+  }
+
+  /// Turns what is on the form into records, and hands them to the caller.
+  ///
+  /// The reading and the rules live in [EntryBuilder], which is pure and
+  /// tested. What is left here is what genuinely needs the screen: the stretch
+  /// of time the form is set to, asking the writer about an overlap, and showing
+  /// a refusal.
+  Future<bool> _save() async {
+    final project = _project;
+    if (project == null) return false;
+    if (project.type == ProjectType.tefillin &&
+        _tefillinWords &&
+        _untilWord == null) {
+      _showFormError(context.l10n.pick(
+          he: 'יש לסמן את המילה האחרונה שסיימת לכתוב',
+          en: 'Select the last completed word'));
+      return false;
+    }
+
+    if (_conditions.error() != null) {
+      _showFormError(context.l10n.pick(
+          he: 'יש לבדוק את גובה הכתב, הטמפרטורה והלחות בתנאי הישיבה.',
+          en: 'Check letter height, temperature and humidity in session conditions.'));
+      return false;
+    }
+    final backlogOnly = widget.isManual && _date == null;
+    final outcome = _outcome(project);
 
     switch (outcome) {
       case EntryRejected(:final message):
@@ -864,13 +939,15 @@ class _EntrySheetState extends State<_EntrySheet> {
       if (!widget.isManual) _sittingTimeUsed = true;
     });
 
-    showAppSuccess(
-      context,
-      context.l10n.pick(
-        he: "נוסף. אפשר להזין עוד.",
-        en: "Added. You can enter another record.",
-      ),
+    final added = context.l10n.pick(
+      he: "נוסף. אפשר להזין עוד.",
+      en: "Added. You can enter another record.",
     );
+    if (SoferTokens.of(context).blocks) {
+      setState(() => _said = (text: added, tone: KodNoteTone.done));
+      return;
+    }
+    showAppSuccess(context, added);
   }
 
   Future<void> _saveAndClose() async {
@@ -922,6 +999,8 @@ class _EntrySheetState extends State<_EntrySheet> {
         ? context.l10n.pick(he: "הזנה ידנית", en: "Manual entry")
         : context.l10n.pick(he: "סיכום כתיבה", en: "Writing summary");
     final ready = _project != null;
+
+    if (SoferTokens.of(context).blocks) return _oneAtATime(title);
 
     if (widget.asDialog) {
       return AlertDialog(
@@ -1061,7 +1140,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                         en: "No projects yet — create one here",
                       ),
                       style: TextStyle(color: t.inkMuted))
-                  : DropdownButton<Project>(
+                  : SoferPickerField(child: DropdownButton<Project>(
                       hint: Text(context.l10n.pick(
                         he: "בחר פרויקט",
                         en: "Choose project",
@@ -1075,21 +1154,8 @@ class _EntrySheetState extends State<_EntrySheet> {
                         for (final p in widget.projects)
                           DropdownMenuItem(value: p, child: Text(p.name)),
                       ],
-                      onChanged: (value) async {
-                        setState(() {
-                          _clearFields();
-                          _project = value;
-                          _conditions.dispose();
-                          _conditions = WritingConditionsController(
-                              value == null
-                                  ? const WritingConditions()
-                                  : WritingConditions.project(value));
-                          _loadWordPreferences();
-                          if (value != null) _suggestSingleContinuation(value);
-                        });
-                        if (value != null) await _prefillPositionFrom(value);
-                      },
-                    ),
+                      onChanged: _chooseProject,
+                    )),
             ),
             IconButton(
               icon: const Icon(Icons.add),
@@ -1801,7 +1867,7 @@ class _EntrySheetState extends State<_EntrySheet> {
           const SizedBox(height: 10),
         ],
         if (!_tefillinWords)
-          DropdownButton<String>(
+          SoferPickerField(child: DropdownButton<String>(
             value: _tefillinMode,
             isExpanded: true,
             items: [
@@ -1836,13 +1902,13 @@ class _EntrySheetState extends State<_EntrySheet> {
                       _clearTefillinContinuation();
                       _tefillinMode = v!;
                     }),
-          ),
+          )),
         const SizedBox(height: 10),
         if (_tefillinMode == 'parshiya' || _tefillinWords) ...[
           Row(
             children: [
               Expanded(
-                child: DropdownButton<String>(
+                child: SoferPickerField(child: DropdownButton<String>(
                   value: _tefillinPart,
                   isExpanded: true,
                   items: [
@@ -1865,11 +1931,11 @@ class _EntrySheetState extends State<_EntrySheet> {
                             _clearTefillinContinuation();
                             _tefillinPart = v!;
                           }),
-                ),
+                )),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: DropdownButton<int>(
+                child: SoferPickerField(child: DropdownButton<int>(
                   value: _tefillinParshiya,
                   isExpanded: true,
                   items: const [
@@ -1884,7 +1950,7 @@ class _EntrySheetState extends State<_EntrySheet> {
                             _clearTefillinContinuation();
                             _tefillinParshiya = v!;
                           }),
-                ),
+                )),
               ),
             ],
           ),

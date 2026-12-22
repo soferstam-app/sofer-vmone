@@ -97,6 +97,7 @@ Future<bool> showPaymentSheet({
                         en: "Payments · ${project.name}"),
                     style: TextStyle(
                         fontFamily: t.numeralFamily,
+                        fontWeight: t.numeralWeight,
                         fontSize: 20,
                         color: t.ink)),
                 const SizedBox(height: 14),
@@ -147,7 +148,9 @@ Future<bool> showPaymentSheet({
                             contentPadding: EdgeInsets.zero,
                             title: Text(p.currency.format(p.amount),
                                 style: TextStyle(
-                                    fontFamily: t.numeralFamily, fontSize: 17)),
+                                    fontFamily: t.numeralFamily,
+                                    fontWeight: t.numeralWeight,
+                                    fontSize: 17)),
                             subtitle: Text([
                               formatDisplayDate(p.receivedAt, useGregorianDates,
                                   english: ctx.l10n.isEnglish),

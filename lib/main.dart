@@ -180,8 +180,8 @@ void main(List<String> args) async {
           await windowManager.setBounds(roomTile);
         }
         if (roomSession != null) {
-          await windowManager.setTitle(
-              'סופר ומונה — ${roomSession.profile.name}');
+          await windowManager
+              .setTitle('סופר ומונה — ${roomSession.profile.name}');
         }
         await windowManager.show();
         await windowManager.focus();
@@ -463,7 +463,10 @@ class _OpeningState extends State<_Opening> {
   @override
   Widget build(BuildContext context) {
     if (_showOnboarding == null) {
-      return Scaffold(backgroundColor: SoferTokens.of(context).paper);
+      return Scaffold(
+          backgroundColor: SoferTokens.of(context).blocks
+              ? Colors.transparent
+              : SoferTokens.of(context).paper);
     }
     if (_showLanguageChoice) {
       return LanguageChoiceScreen(onSelected: _chooseLanguage);

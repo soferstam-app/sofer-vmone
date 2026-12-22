@@ -79,6 +79,7 @@ class RhythmPanel extends StatelessWidget {
                   child: Text(_hourLabel(hour.slot),
                       style: TextStyle(
                           fontFamily: t.numeralFamily,
+                          fontWeight: t.numeralWeight,
                           fontSize: 13,
                           color: hour.isReliable ? t.ink : t.inkFaint)),
                 ),

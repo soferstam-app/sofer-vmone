@@ -226,21 +226,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 DayBoundary.fixedHour => 'אַ באַשטימטע שעה',
                               },
                             )),
-                            subtitle: Text(context.l10n.pick(
-                                he: option.explanation,
-                                en: switch (option) {
-                                  DayBoundary.midnight => 'The civil day changes at 00:00',
-                                  DayBoundary.sunset => 'Uses the average sunset time in Israel',
-                                  DayBoundary.nightfall => 'Uses the average nightfall time in Israel',
-                                  DayBoundary.fixedHour => 'Choose the hour at which a new workday starts',
-                                },
-                                yi: switch (option) {
-                                  DayBoundary.midnight => 'דער טאָג בײַט זיך אום 00:00',
-                                  DayBoundary.sunset => 'לויט דער דורכשניטלעכער שקיעה אין ארץ־ישׂראל',
-                                  DayBoundary.nightfall => 'לויטן דורכשניטלעכן צאת הכוכבים אין ארץ־ישׂראל',
-                                  DayBoundary.fixedHour => 'קלײַבט ווען אַ נײַער אַרבעטסטאָג זאָל זיך אָנהייבן',
-                                },
-                              ),
+                            subtitle: Text(
+                                context.l10n.pick(
+                                  he: option.explanation,
+                                  en: switch (option) {
+                                    DayBoundary.midnight =>
+                                      'The civil day changes at 00:00',
+                                    DayBoundary.sunset =>
+                                      'Uses the average sunset time in Israel',
+                                    DayBoundary.nightfall =>
+                                      'Uses the average nightfall time in Israel',
+                                    DayBoundary.fixedHour =>
+                                      'Choose the hour at which a new workday starts',
+                                  },
+                                  yi: switch (option) {
+                                    DayBoundary.midnight =>
+                                      'דער טאָג בײַט זיך אום 00:00',
+                                    DayBoundary.sunset =>
+                                      'לויט דער דורכשניטלעכער שקיעה אין ארץ־ישׂראל',
+                                    DayBoundary.nightfall =>
+                                      'לויטן דורכשניטלעכן צאת הכוכבים אין ארץ־ישׂראל',
+                                    DayBoundary.fixedHour =>
+                                      'קלײַבט ווען אַ נײַער אַרבעטסטאָג זאָל זיך אָנהייבן',
+                                  },
+                                ),
                                 style: const TextStyle(fontSize: 12)),
                             contentPadding: EdgeInsets.zero,
                           ),
@@ -273,7 +282,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TextButton(
                 onPressed: () => Navigator.pop(ctx),
                 child: Text(context.l10n.cancel)),
-            TextButton(
+            SoferConfirmButton(
                 onPressed: () => Navigator.pop(ctx, draft),
                 child: Text(context.l10n.confirm)),
           ],
@@ -989,11 +998,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Icon(Icons.coffee,
                         size: 20, color: SoferTokens.of(context).accent),
                     const SizedBox(width: 6),
-                    Text(
-                      'https://buymeacoffee.com/soferstam',
-                      style: TextStyle(
-                        color: SoferTokens.of(context).accent,
-                        decoration: TextDecoration.underline,
+                    Flexible(
+                      child: Text(
+                        'https://buymeacoffee.com/soferstam',
+                        style: TextStyle(
+                          color: SoferTokens.of(context).accent,
+                          decoration: TextDecoration.underline,
+                        ),
                       ),
                     ),
                   ],
@@ -1342,51 +1353,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _entry(String label, String value,
       {String? note, VoidCallback? onTap}) {
     final t = SoferTokens.of(context);
-    return InkWell(
+    return SoferListRow(
       onTap: onTap,
-      child: Container(
-        decoration:
-            BoxDecoration(border: Border(bottom: BorderSide(color: t.rule))),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label,
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: TextStyle(
+                        fontFamily: t.labelFamily,
+                        fontSize: t.blocks ? 16 : 14,
+                        fontWeight: t.blocks ? FontWeight.w700 : null,
+                        color: t.ink)),
+                if (note != null && !(t.blocks && value.contains(note))) ...[
+                  const SizedBox(height: 3),
+                  Text(note,
                       style: TextStyle(
                           fontFamily: t.labelFamily,
-                          fontSize: 14,
-                          color: t.ink)),
-                  if (note != null) ...[
-                    const SizedBox(height: 3),
-                    Text(note,
-                        style: TextStyle(
-                            fontFamily: t.labelFamily,
-                            fontSize: 12,
-                            height: 1.5,
-                            color: t.inkMuted)),
-                  ],
+                          fontSize: 12,
+                          height: 1.5,
+                          color: t.inkMuted)),
                 ],
-              ),
+              ],
             ),
-            if (value.isNotEmpty) ...[
-              const SizedBox(width: 14),
-              // Flexible, not fixed: a sofer's name or a long value would
-              // otherwise push the row off the edge of a phone.
-              Flexible(
-                child: Text(value,
-                    textAlign: TextAlign.end,
-                    style: TextStyle(
-                        fontFamily: t.numeralFamily,
-                        fontSize: 17,
-                        color: onTap == null ? t.inkMuted : t.accent)),
-              ),
-            ],
+          ),
+          if (value.isNotEmpty) ...[
+            const SizedBox(width: 14),
+            // Flexible, not fixed: a sofer's name or a long value would
+            // otherwise push the row off the edge of a phone.
+            Flexible(
+              fit: t.blocks ? FlexFit.tight : FlexFit.loose,
+              child: Text(value,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                      fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
+                      fontSize: t.blocks ? 15 : 17,
+                      color: onTap == null ? t.inkMuted : t.accent)),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -1394,9 +1404,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _toggle(
       String label, String note, bool value, ValueChanged<bool> onChanged) {
     final t = SoferTokens.of(context);
-    return Container(
-      decoration:
-          BoxDecoration(border: Border(bottom: BorderSide(color: t.rule))),
+    return SoferListRow(
       padding: const EdgeInsetsDirectional.fromSTEB(20, 6, 12, 6),
       child: Row(
         children: [
@@ -1424,8 +1432,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _scribeRoomEntry({bool ruled = false}) {
-    final label = context.l10n.pick(
-        he: 'חדר סופרים', en: 'Scribe Room', yi: 'חדר סופרים');
+    final label = context.l10n
+        .pick(he: 'חדר סופרים', en: 'Scribe Room', yi: 'חדר סופרים');
     final note = context.l10n.pick(
       he: 'כמה סופרים במחשב אחד, כל אחד עם נתונים נפרדים',
       en: 'Several scribes on one computer, each with separate data',
@@ -1457,8 +1465,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Future<void> open() async {
           await Navigator.push(
             context,
-            MaterialPageRoute(
-                builder: (_) => const ScribeRoomSettingsScreen()),
+            MaterialPageRoute(builder: (_) => const ScribeRoomSettingsScreen()),
           );
           if (mounted) setState(() {});
         }
@@ -1471,7 +1478,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: Text(note),
           leading: Icon(Icons.groups_outlined,
               color: SoferTokens.of(context).accent),
-          trailing: const Icon(Icons.chevron_left),
+          trailing: const Icon(Icons.chevron_right),
           onTap: open,
         );
       },
@@ -1590,7 +1597,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         en: "Celebration, line target, metronome, and writing times")),
                     leading:
                         Icon(Icons.tune, color: SoferTokens.of(context).accent),
-                    trailing: const Icon(Icons.chevron_left),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -1605,7 +1612,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         en: "Home screen, dates, Parashah cycle, and columns")),
                     leading: Icon(Icons.table_chart_outlined,
                         color: SoferTokens.of(context).accent),
-                    trailing: const Icon(Icons.chevron_left),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -1622,7 +1629,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           en: "Start, break, finish line")),
                       leading: Icon(Icons.keyboard_outlined,
                           color: SoferTokens.of(context).accent),
-                      trailing: const Icon(Icons.chevron_left),
+                      trailing: const Icon(Icons.chevron_right),
                       onTap: _openShortcuts,
                     ),
                   ListTile(
@@ -1633,7 +1640,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         en: "The explanation shown on first launch")),
                     leading: Icon(Icons.slideshow_outlined,
                         color: SoferTokens.of(context).accent),
-                    trailing: const Icon(Icons.chevron_left),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: _openOnboarding,
                   ),
                   ListTile(
@@ -1641,9 +1648,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: Text(_languageLabel),
                     leading: Icon(Icons.translate,
                         color: SoferTokens.of(context).accent),
-                    trailing: Directionality.of(context) == TextDirection.rtl
-                        ? const Icon(Icons.chevron_left)
-                        : const Icon(Icons.chevron_right),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: _pickLanguage,
                   ),
                   SwitchListTile(
@@ -1673,9 +1678,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         en: "Text size throughout the app")),
                     leading: Icon(Icons.text_increase,
                         color: SoferTokens.of(context).accent),
-                    trailing: Directionality.of(context) == TextDirection.rtl
-                        ? const Icon(Icons.chevron_left)
-                        : const Icon(Icons.chevron_right),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -1688,7 +1691,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: Text(_themeSummary),
                     leading: Icon(Icons.palette_outlined,
                         color: SoferTokens.of(context).accent),
-                    trailing: const Icon(Icons.chevron_left),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -1704,7 +1707,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         context.l10n.pick(he: "ימי עבודה", en: "Workdays")),
                     leading: Icon(Icons.calendar_today,
                         color: SoferTokens.of(context).accent),
-                    trailing: const Icon(Icons.chevron_left),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -1759,7 +1762,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(Icons.chevron_left),
+                        : const Icon(Icons.chevron_right),
                     onTap: _isExporting ? null : _showBackupOptions,
                   ),
                   if (Diagnostics.supported)

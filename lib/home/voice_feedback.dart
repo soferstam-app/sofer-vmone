@@ -371,6 +371,24 @@ class VoiceStatusButton extends StatelessWidget {
             ),
         };
         final iconWidget = Icon(icon, color: color);
+        if (t.blocks) {
+          return Tooltip(
+            message: tooltip,
+            child: TextButton(
+              onPressed: onPressed,
+              style: TextButton.styleFrom(
+                  padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 10 : 16, vertical: 8)),
+              child: compact
+                  ? iconWidget
+                  : Row(mainAxisSize: MainAxisSize.min, children: [
+                      iconWidget,
+                      const SizedBox(width: 6),
+                      Text(label),
+                    ]),
+            ),
+          );
+        }
         if (compact) {
           return IconButton(
             icon: iconWidget,

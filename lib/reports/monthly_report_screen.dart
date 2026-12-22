@@ -135,6 +135,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
 
     TextStyle figure() => TextStyle(
         fontFamily: t.numeralFamily,
+        fontWeight: t.numeralWeight,
         fontSize: 13,
         color: day.hasWork ? t.ink : t.inkFaint);
 
@@ -188,7 +189,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
     TextStyle style() => TextStyle(
         fontFamily: t.labelFamily,
         fontSize: 10,
-        letterSpacing: 1.1,
+        letterSpacing: t.blocks ? 0 : 1.1,
         color: t.inkMuted);
 
     return Padding(
@@ -207,8 +208,13 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
               child: Text(context.l10n.pick(he: 'זמן', en: 'Time'),
                   textAlign: TextAlign.end, style: style())),
           Expanded(
-              child: Text(context.l10n.pick(he: 'דק׳/שורה', en: 'Min/line'),
-                  textAlign: TextAlign.end, style: style())),
+              // One word, which a narrow column would break in its middle.
+              child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(
+                      ' ${context.l10n.pick(he: 'דק׳/שורה', en: 'Min/line')}',
+                      style: style()))),
           Expanded(
               flex: 2,
               child: Text(context.l10n.pick(he: 'רווח', en: 'Profit'),
@@ -284,7 +290,7 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                         children: [
                           IconButton(
                             onPressed: () => _shift(-1),
-                            icon: const Icon(Icons.chevron_right),
+                            icon: const Icon(Icons.chevron_left),
                             tooltip: context.l10n
                                 .pick(he: 'חודש קודם', en: 'Previous month'),
                           ),
@@ -296,13 +302,14 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                   fontFamily: t.numeralFamily,
+                                  fontWeight: t.numeralWeight,
                                   fontSize: 18,
                                   color: t.ink),
                             ),
                           ),
                           IconButton(
                             onPressed: () => _shift(1),
-                            icon: const Icon(Icons.chevron_left),
+                            icon: const Icon(Icons.chevron_right),
                             tooltip: context.l10n
                                 .pick(he: 'חודש הבא', en: 'Next month'),
                           ),
@@ -331,10 +338,14 @@ class _MonthlyReportScreenState extends State<MonthlyReportScreen> {
                             color: t.inkMuted),
                       ),
                     ),
-                    const SoferRule(strong: true),
-                    _headings(context),
-                    const SoferRule(),
-                    for (final day in report.days) _row(context, day),
+                    if (!t.blocks) const SoferRule(strong: true),
+                    SoferSheet(
+                      child: Column(children: [
+                        _headings(context),
+                        const SoferRule(),
+                        for (final day in report.days) _row(context, day),
+                      ]),
+                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                       child: Text(

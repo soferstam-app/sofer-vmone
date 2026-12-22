@@ -441,7 +441,10 @@ class _QuoteScreenState extends State<QuoteScreen> {
                 context.l10n
                     .pick(he: "אין עוד ממה ללמוד", en: "Not enough data yet"),
                 style: TextStyle(
-                    fontFamily: t.numeralFamily, fontSize: 23, color: t.ink)),
+                    fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
+                    fontSize: 23,
+                    color: t.ink)),
             const SizedBox(height: 8),
             Text(
               context.l10n.pick(
@@ -469,7 +472,8 @@ class _QuoteScreenState extends State<QuoteScreen> {
 
         // The answer.
         if (estimate != null) ...[
-          Padding(
+          SoferSheet(
+              child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -495,6 +499,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
                           en: "${formatMoney((derivedRate ?? 0), _currency)} per hour"),
                   style: TextStyle(
                       fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
                       fontSize: 44,
                       height: 1.1,
                       color: (derivedRate ?? 1) < 0 ? t.danger : t.ink),
@@ -510,12 +515,13 @@ class _QuoteScreenState extends State<QuoteScreen> {
                 ),
               ],
             ),
-          ),
-          const SoferRule(),
+          )),
+          if (!t.blocks) const SoferRule(),
         ],
 
         // What it rests on.
-        Padding(
+        SoferSheet(
+            child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -604,11 +610,12 @@ class _QuoteScreenState extends State<QuoteScreen> {
               _generalExpensesBlock(units),
             ],
           ),
-        ),
+        )),
 
         if (estimate != null) ...[
-          const SoferRule(),
-          Padding(
+          if (!t.blocks) const SoferRule(),
+          SoferSheet(
+              child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -644,7 +651,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
                 _createProjectButton(estimate),
               ],
             ),
-          ),
+          )),
         ],
       ],
     );
@@ -750,7 +757,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
             child: Text(label,
                 style: TextStyle(
                     fontFamily: t.labelFamily,
-                    fontSize: 13,
+                    fontSize: t.blocks ? 16 : 13,
                     color: t.inkMuted)),
           ),
           SizedBox(
@@ -761,14 +768,20 @@ class _QuoteScreenState extends State<QuoteScreen> {
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               style: TextStyle(
-                  fontFamily: t.numeralFamily, fontSize: 20, color: t.ink),
-              decoration: const InputDecoration(
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                isDense: true,
-                contentPadding: EdgeInsets.zero,
-              ),
+                  fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
+                  fontSize: 20,
+                  color: t.ink),
+              // On the card a number to fill in is a hollow, as everywhere.
+              decoration: t.blocks
+                  ? const InputDecoration(isDense: true)
+                  : const InputDecoration(
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
               onChanged: (_) => setState(() {}),
             ),
           ),
@@ -786,7 +799,9 @@ class _QuoteScreenState extends State<QuoteScreen> {
     final t = SoferTokens.of(context);
     final caption = Text(label,
         style: TextStyle(
-            fontFamily: t.labelFamily, fontSize: 13, color: t.inkMuted));
+            fontFamily: t.labelFamily,
+            fontSize: t.blocks ? 16 : 13,
+            color: t.inkMuted));
     final choice = SoferChoice<T>(
         options: options, selected: selected, onChanged: onChanged);
 
@@ -1075,9 +1090,11 @@ class _QuoteScreenState extends State<QuoteScreen> {
           children: [
             TextButton.icon(
               onPressed: _addManualExpense,
-              style: TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact),
+              style: SoferTokens.of(context).blocks
+                  ? null
+                  : TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact),
               icon: const Icon(Icons.add, size: 18),
               label: Text(context.l10n.pick(
                   he: _quoteExpenses.isEmpty ? "הוסף הוצאה" : "הוסף עוד",
@@ -1093,6 +1110,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
                   textAlign: TextAlign.end,
                   style: TextStyle(
                       fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
                       fontSize: 17,
                       color: t.accent),
                 ),
@@ -1138,6 +1156,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
                     Text(context.l10n.expenseCategory(e.label),
                         style: TextStyle(
                             fontFamily: t.numeralFamily,
+                            fontWeight: t.numeralWeight,
                             fontSize: 15,
                             color: t.ink)),
                     const SizedBox(height: 1),
@@ -1162,7 +1181,10 @@ class _QuoteScreenState extends State<QuoteScreen> {
           const SizedBox(width: 8),
           Text(formatMoney(e.amount, _currency),
               style: TextStyle(
-                  fontFamily: t.numeralFamily, fontSize: 17, color: t.ink)),
+                  fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
+                  fontSize: 17,
+                  color: t.ink)),
           IconButton(
             visualDensity: VisualDensity.compact,
             icon: Icon(Icons.close, size: 18, color: t.inkMuted),

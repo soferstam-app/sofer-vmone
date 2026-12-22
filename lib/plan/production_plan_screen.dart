@@ -372,6 +372,13 @@ class _ProductionPlanScreenState extends State<ProductionPlanScreen> {
     );
   }
 
+  /// A square on a phone has no room to name the unit in every day; the line
+  /// above the calendar names it.
+  String _inSquare(BuildContext context, String position) =>
+      SoferTokens.of(context).blocks && MediaQuery.sizeOf(context).width < 520
+          ? position.split(' ').last
+          : position;
+
   /// One square of the calendar.
   Widget _cell(BuildContext context, PlannedDay day, Project project) {
     final t = SoferTokens.of(context);
@@ -380,7 +387,7 @@ class _ProductionPlanScreenState extends State<ProductionPlanScreen> {
     if (day.isToday) {
       background = t.accent.withValues(alpha: 0.14);
     } else if (!day.isWorkingDay) {
-      background = t.rule.withValues(alpha: 0.25);
+      background = t.rule.withValues(alpha: t.blocks ? .12 : 0.25);
     } else if (day.isBehind) {
       background = t.danger.withValues(alpha: 0.10);
     } else {
@@ -409,6 +416,7 @@ class _ProductionPlanScreenState extends State<ProductionPlanScreen> {
                   : formatHebrewNumber(day.hebrewDay),
               style: TextStyle(
                   fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
                   fontSize: 12,
                   color: day.isWorkingDay ? t.ink : t.inkFaint),
             ),
@@ -425,15 +433,18 @@ class _ProductionPlanScreenState extends State<ProductionPlanScreen> {
               // The target for the day: the adjusted one where it still matters,
               // the original where the day has already been judged.
               Text(
-                _position(
-                    project,
-                    day.isFuture || day.isToday
-                        ? day.adjustedTarget
-                        : day.plannedTarget),
+                _inSquare(
+                    context,
+                    _position(
+                        project,
+                        day.isFuture || day.isToday
+                            ? day.adjustedTarget
+                            : day.plannedTarget)),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                     fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
                     fontSize: 11,
                     color: day.isBehind ? t.danger : t.ink),
               ),
@@ -446,9 +457,9 @@ class _ProductionPlanScreenState extends State<ProductionPlanScreen> {
               if (day.actual != null && !day.isFuture)
                 Text(
                   context.l10n.pick(
-                      he: 'בפועל ${_position(project, day.actual!)}',
-                      en: 'Actual ${_position(project, day.actual!)}'),
-                  maxLines: 1,
+                      he: 'בפועל ${_inSquare(context, _position(project, day.actual!))}',
+                      en: 'Actual ${_inSquare(context, _position(project, day.actual!))}'),
+                  maxLines: t.blocks ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontFamily: t.labelFamily,
@@ -473,37 +484,41 @@ class _ProductionPlanScreenState extends State<ProductionPlanScreen> {
     int column(DateTime d) => d.weekday % 7;
     final lead = plan.days.isEmpty ? 0 : column(plan.days.first.date);
 
-    return Column(
-      children: [
-        Row(
-          children: [
-            for (final n in names)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(n,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontFamily: t.labelFamily,
-                          fontSize: 11,
-                          letterSpacing: 1.2,
-                          color: t.inkMuted)),
+    return SoferSheet(
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              for (final n in names)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(n,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontFamily: t.labelFamily,
+                            fontSize: 11,
+                            letterSpacing: 1.2,
+                            color: t.inkMuted)),
+                  ),
                 ),
-              ),
-          ],
-        ),
-        GridView.count(
-          crossAxisCount: 7,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          // Tall enough for a date, a target and what was actually reached.
-          childAspectRatio: 0.72,
-          children: [
-            for (var i = 0; i < lead; i++) const SizedBox.shrink(),
-            for (final day in plan.days) _cell(context, day, project),
-          ],
-        ),
-      ],
+            ],
+          ),
+          GridView.count(
+            crossAxisCount: 7,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            // Tall enough for a date, a target and what was actually reached.
+            childAspectRatio:
+                t.blocks && MediaQuery.sizeOf(context).width < 520 ? .48 : .72,
+            children: [
+              for (var i = 0; i < lead; i++) const SizedBox.shrink(),
+              for (final day in plan.days) _cell(context, day, project),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -612,7 +627,7 @@ class _ProductionPlanScreenState extends State<ProductionPlanScreen> {
                                 children: [
                                   IconButton(
                                     onPressed: () => _shift(-1),
-                                    icon: const Icon(Icons.chevron_right),
+                                    icon: const Icon(Icons.chevron_left),
                                     tooltip: _weekly
                                         ? context.l10n.pick(
                                             he: 'שבוע קודם',
@@ -627,13 +642,14 @@ class _ProductionPlanScreenState extends State<ProductionPlanScreen> {
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
                                           fontFamily: t.numeralFamily,
+                                          fontWeight: t.numeralWeight,
                                           fontSize: 17,
                                           color: t.ink),
                                     ),
                                   ),
                                   IconButton(
                                     onPressed: () => _shift(1),
-                                    icon: const Icon(Icons.chevron_left),
+                                    icon: const Icon(Icons.chevron_right),
                                     tooltip: _weekly
                                         ? context.l10n.pick(
                                             he: 'שבוע הבא', en: 'Next week')
@@ -644,7 +660,7 @@ class _ProductionPlanScreenState extends State<ProductionPlanScreen> {
                               ),
                             ),
                             _summary(context, plan, project),
-                            const SoferRule(),
+                            SoferRule(strong: SoferTokens.of(context).blocks),
                             Padding(
                               padding:
                                   const EdgeInsets.fromLTRB(12, 12, 12, 24),

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../hebrew_utils.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
+import 'kod_surface.dart';
+import 'sofer_widgets.dart';
 
 /// Asking the writer before doing something they cannot take back.
 ///
@@ -41,12 +43,11 @@ Future<bool> confirmAction(
           if (danger)
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: SoferTokens.of(ctx).danger),
+              style: dangerButtonStyle(ctx),
               child: Text(confirmLabel),
             )
           else
-            TextButton(
+            SoferConfirmButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(confirmLabel),
             ),
@@ -96,3 +97,13 @@ Future<bool> confirmOverlap(
     confirmLabel: context.l10n.pick(he: 'שמור בכל זאת', en: 'Save anyway'),
   );
 }
+
+/// The look of the button that takes something away, in every theme.
+ButtonStyle dangerButtonStyle(BuildContext context) =>
+    SoferTokens.of(context).blocks
+        ? ElevatedButton.styleFrom(
+            foregroundColor: KodButtonTone.danger.ink,
+            backgroundBuilder: KodFace.layer(KodButtonTone.danger),
+          )
+        : ElevatedButton.styleFrom(
+            backgroundColor: SoferTokens.of(context).danger);

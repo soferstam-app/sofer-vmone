@@ -81,6 +81,7 @@ class AccessibilityScreen extends StatelessWidget {
                           he: 'עמוד מ״ג · שורה כ״א', en: 'Page מ״ג · line 21'),
                       style: TextStyle(
                         fontFamily: t.numeralFamily,
+                        fontWeight: t.numeralWeight,
                         fontSize: 22,
                         color: t.ink,
                       ),

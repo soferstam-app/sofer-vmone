@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'logic/hebrew_clock.dart';
 import 'main.dart' show themeController;
 import 'theme/app_theme.dart';
+import 'widgets/kod_surface.dart';
 import 'widgets/sofer_widgets.dart';
 import 'l10n/app_localizations.dart';
 import 'l10n/theme_labels.dart';
@@ -26,7 +27,7 @@ class ThemeSettingsScreen extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(
               title: Text(context.l10n.pick(he: "עיצוב", en: "Appearance")),
-              centerTitle: true),
+              centerTitle: !SoferTokens.of(context).blocks),
           body: SoferPage(
             maxWidth: 720,
             child: ListView(
@@ -39,7 +40,7 @@ class ThemeSettingsScreen extends StatelessWidget {
                     onTap: () => themeController.setChoice(option),
                   ),
                 const SizedBox(height: 8),
-                const SoferRule(),
+                SoferRule(strong: SoferTokens.of(context).blocks),
                 SoferSectionTitle(
                     context.l10n.pick(he: "אחרי החשכה", en: "After dark")),
                 SwitchListTile(
@@ -114,46 +115,40 @@ class _ThemeOption extends StatelessWidget {
     final t = SoferTokens.of(context);
     final preview = AppThemeBuilder.build(theme).extension<SoferTokens>()!;
 
-    return InkWell(
+    return SoferListRow(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: t.rule)),
-        ),
-        child: Row(
-          children: [
-            _Swatch(preview),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                      context.l10n.themeLabel(theme),
-                      style: TextStyle(
-                        fontFamily: t.numeralFamily,
-                        fontSize: 17,
-                        color: t.ink,
-                      )),
-                  const SizedBox(height: 2),
-                  Text(
-                      context.l10n.themeDescription(theme),
-                      style: TextStyle(
-                        fontFamily: t.labelFamily,
-                        fontSize: 12,
-                        color: t.inkMuted,
-                      )),
-                ],
-              ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          _Swatch(preview),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(context.l10n.themeLabel(theme),
+                    style: TextStyle(
+                      fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
+                      fontSize: 17,
+                      color: t.ink,
+                    )),
+                const SizedBox(height: 2),
+                Text(context.l10n.themeDescription(theme),
+                    style: TextStyle(
+                      fontFamily: t.labelFamily,
+                      fontSize: 12,
+                      color: t.inkMuted,
+                    )),
+              ],
             ),
-            Icon(
-              selected ? Icons.radio_button_checked : Icons.radio_button_off,
-              color: selected ? t.accent : t.inkFaint,
-              size: 22,
-            ),
-          ],
-        ),
+          ),
+          Icon(
+            selected ? Icons.radio_button_checked : Icons.radio_button_off,
+            color: selected ? t.accent : t.inkFaint,
+            size: 22,
+          ),
+        ],
       ),
     );
   }
@@ -167,6 +162,34 @@ class _Swatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (tokens.blocks) {
+      return Container(
+        width: 62,
+        height: 46,
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: KodPalette.kraft,
+          borderRadius: BorderRadius.circular(tokens.panelRadius),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const KodRing(value: .3, size: 26, child: SizedBox.shrink()),
+            Container(
+              width: 18,
+              height: 14,
+              decoration: BoxDecoration(
+                color: const Color(0xFF25CDBF),
+                borderRadius: BorderRadius.circular(5),
+                boxShadow: const [
+                  BoxShadow(color: Color(0xFF0B6F67), offset: Offset(0, 3)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       width: 62,
       height: 46,

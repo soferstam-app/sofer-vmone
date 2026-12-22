@@ -22,6 +22,14 @@ class ExportTable {
   /// misread the columns — where a figure comes from, or why one is blank.
   final String? note;
 
+  /// How the width of a page is shared between the columns. Left to the
+  /// renderer when null, which gives the most room to the longest text and
+  /// breaks the shortest word.
+  final List<double>? widths;
+
+  /// The least height of a row on paper, for a form that is written in by hand.
+  final double rowHeight;
+
   const ExportTable({
     required this.title,
     required this.summary,
@@ -29,6 +37,8 @@ class ExportTable {
     required this.rows,
     this.rtl = true,
     this.note,
+    this.widths,
+    this.rowHeight = 0,
   });
 
   /// The table as comma-separated text.

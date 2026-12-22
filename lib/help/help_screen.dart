@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
+import '../theme/kod_look.dart';
+import '../widgets/kod_surface.dart';
 import '../widgets/sofer_widgets.dart';
 import 'help_content.dart';
 
@@ -207,6 +209,13 @@ class _TopicTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = SoferTokens.of(context);
+    final tile = _tile(t);
+    if (t.blocks) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+        child: KodPaper(child: tile),
+      );
+    }
     return Padding(
       padding: t.isCards
           ? const EdgeInsets.symmetric(horizontal: 16, vertical: 5)
@@ -218,19 +227,21 @@ class _TopicTile extends StatelessWidget {
           side: BorderSide(color: t.rule),
         ),
         clipBehavior: Clip.antiAlias,
-        child: ExpansionTile(
-          key: PageStorageKey('help-topic-${section.id}'),
-          leading: Icon(_topicIcon(section.id), color: t.accent),
-          title: Text(section.title),
-          subtitle: Text('${section.questions.length} שאלות'),
-          children: [
-            for (final question in section.questions)
-              _QuestionTile(question: question),
-          ],
-        ),
+        child: tile,
       ),
     );
   }
+
+  Widget _tile(SoferTokens t) => ExpansionTile(
+        key: PageStorageKey('help-topic-${section.id}'),
+        leading: Icon(_topicIcon(section.id), color: t.accent),
+        title: Text(section.title),
+        subtitle: Text('${section.questions.length} שאלות'),
+        children: [
+          for (final question in section.questions)
+            _QuestionTile(question: question),
+        ],
+      );
 }
 
 class _SearchSection extends StatelessWidget {
@@ -263,11 +274,23 @@ class _QuestionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = SoferTokens.of(context);
     return Material(
-      color: outlined && t.isCards ? t.panel : Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(outlined && t.isCards ? 10 : 0),
-        side: BorderSide(color: t.rule),
-      ),
+      color: outlined && t.isCards
+          ? t.panel
+          : outlined && t.blocks
+              ? KodLook.of(context).paper
+              : Colors.transparent,
+      shape: t.blocks && !outlined
+          ? Border(top: BorderSide(color: t.rule))
+          : RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(!outlined
+                  ? 0
+                  : t.isCards
+                      ? 10
+                      : t.blocks
+                          ? 18
+                          : 0),
+              side: BorderSide(color: t.rule),
+            ),
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         key: PageStorageKey('help-question-${question.id}'),

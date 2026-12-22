@@ -15,7 +15,7 @@ class LanguageChoiceScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = SoferTokens.of(context);
     return Scaffold(
-      backgroundColor: t.paper,
+      backgroundColor: t.blocks ? Colors.transparent : t.paper,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

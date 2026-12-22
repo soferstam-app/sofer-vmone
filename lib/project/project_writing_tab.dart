@@ -181,8 +181,14 @@ class _ProjectWritingTabState extends State<ProjectWritingTab> {
               ),
             ),
             Expanded(
-              child:
-                  _view == WritingView.records ? _recordsView() : _unitsView(),
+              child: SoferTokens.of(context).blocks
+                  ? SoferPage(
+                      child: _view == WritingView.records
+                          ? _recordsView()
+                          : _unitsView())
+                  : _view == WritingView.records
+                      ? _recordsView()
+                      : _unitsView(),
             ),
           ],
         ),
@@ -386,9 +392,17 @@ class _ProjectWritingTabState extends State<ProjectWritingTab> {
                 he: '$written/$linesPerPage שורות',
                 en: '$written/$linesPerPage lines',
               );
-    final radius = BorderRadius.circular(t.isCards ? 12 : 1);
+    final radius = BorderRadius.circular(t.isCards || t.blocks ? 12 : 1);
     final background = Color.alphaBlend(
-      t.accent.withValues(alpha: progress > 0 ? (t.isRules ? 0.055 : 0.10) : 0),
+      t.blocks
+          ? t.written.withValues(
+              alpha: complete
+                  ? .75
+                  : progress > 0
+                      ? .25
+                      : 0)
+          : t.accent
+              .withValues(alpha: progress > 0 ? (t.isRules ? 0.055 : 0.10) : 0),
       t.paper,
     );
 
@@ -433,7 +447,15 @@ class _ProjectWritingTabState extends State<ProjectWritingTab> {
             ],
           ),
           const SizedBox(height: 5),
-          SoferProgress(progress),
+          if (!t.blocks)
+            SoferProgress(progress)
+          else
+            LinearProgressIndicator(
+                value: progress,
+                minHeight: 4,
+                color: const Color(0xFFB97C10),
+                backgroundColor: t.rule,
+                borderRadius: BorderRadius.circular(2)),
         ],
       ),
     );
@@ -441,7 +463,7 @@ class _ProjectWritingTabState extends State<ProjectWritingTab> {
     // In the ruled themes the second hairline makes each cell read as a small
     // parchment folio. There is no card, radius or shadow competing with the
     // writing; modern keeps its familiar raised-tile language.
-    if (t.isRules) {
+    if (t.isRules && !t.blocks) {
       pageFace = Padding(
         padding: const EdgeInsets.all(2),
         child: DecoratedBox(
@@ -460,10 +482,12 @@ class _ProjectWritingTabState extends State<ProjectWritingTab> {
       child: Material(
         key: ValueKey('sefer-page-$page'),
         color: background,
-        elevation: t.isCards ? 1 : 0,
+        elevation: t.blocks ? 3 : (t.isCards ? 1 : 0),
         shape: RoundedRectangleBorder(
           borderRadius: radius,
-          side: BorderSide(color: t.isRules ? t.ruleStrong : t.rule),
+          side: t.blocks
+              ? BorderSide.none
+              : BorderSide(color: t.isRules ? t.ruleStrong : t.rule),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -613,6 +637,10 @@ class _ProjectWritingTabState extends State<ProjectWritingTab> {
     );
   }
 
+  Widget _rowOf(ListTile tile) => SoferTokens.of(context).blocks
+      ? SoferSheetTile(child: tile)
+      : Card(child: tile);
+
   Widget _mezuzaView() {
     final slots = MezuzaState.slots(widget.project, _live);
     return ListView(
@@ -622,8 +650,8 @@ class _ProjectWritingTabState extends State<ProjectWritingTab> {
             context.l10n.pick(he: 'המזוזות בהזמנה', en: 'Order Mezuzot')),
         for (final slot in slots)
           if (slot.state != MezuzaSlotState.empty)
-            Card(
-              child: ListTile(
+            _rowOf(
+              ListTile(
                 leading: Icon(
                   slot.state == MezuzaSlotState.done
                       ? Icons.check_circle

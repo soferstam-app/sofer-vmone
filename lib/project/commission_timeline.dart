@@ -240,17 +240,17 @@ class CommissionTimeline extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              // The run itself, right to left: Hebrew reads that way and so does
-              // the scroll.
+              // The run itself, in the direction the language reads: right to
+              // left in Hebrew, as the scroll does.
               Positioned(
                 top: tickTop + 6,
                 right: 0,
                 left: 0,
                 child: Container(height: 2, color: t.rule),
               ),
-              Positioned(
+              PositionedDirectional(
                 top: tickTop + 6,
-                right: 0,
+                start: 0,
                 child: Container(
                   height: 2,
                   width: (width * gone).clamp(2.0, width),
@@ -304,12 +304,11 @@ class _EndMark extends StatelessWidget {
             ? t.inkMuted
             : t.ink;
 
-    // In this direction the start of the run is the right edge, so the opening
-    // mark aligns to start and the closing one to end. Having these the wrong
-    // way round is what threw the labels across the page.
-    return Positioned(
-      right: atStart ? 0 : null,
-      left: atStart ? null : 0,
+    // The opening mark aligns to start and the closing one to end. Having these
+    // the wrong way round is what threw the labels across the page.
+    return PositionedDirectional(
+      start: atStart ? 0 : null,
+      end: atStart ? null : 0,
       bottom: bottom,
       child: SizedBox(
         // Never more than a little under half the run, so the two ends cannot
@@ -334,7 +333,10 @@ class _EndMark extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: atStart ? TextAlign.start : TextAlign.end,
                 style: TextStyle(
-                    fontFamily: t.numeralFamily, fontSize: 14, color: colour)),
+                    fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
+                    fontSize: 14,
+                    color: colour)),
             const SizedBox(height: 4),
             SizedBox(
               height: CommissionTimeline.tickHeight,
@@ -351,7 +353,7 @@ class _EndMark extends StatelessWidget {
 class _MidMark extends StatelessWidget {
   final TimelineMark mark;
 
-  /// Offset of the label box from the right edge — the line runs right to left.
+  /// Offset of the label box from the edge the line starts at.
   final double from;
   final double span;
 
@@ -374,8 +376,8 @@ class _MidMark extends StatelessWidget {
             ? t.inkMuted
             : t.ink;
 
-    return Positioned(
-      right: from,
+    return PositionedDirectional(
+      start: from,
       top: CommissionTimeline.tickTop,
       child: SizedBox(
         width: span,
@@ -416,6 +418,7 @@ class _MidMark extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(
                       fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
                       fontSize: 13,
                       color: colour)),
           ],

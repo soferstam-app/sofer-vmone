@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/app_theme.dart';
+import '../theme/kod_look.dart';
+
 /// Paints the system-bar insets and sets their icon contrast before applying
 /// SafeArea. Route app bars sit below these insets and cannot style them.
 class AppSystemUi extends StatelessWidget {
@@ -10,7 +13,10 @@ class AppSystemUi extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = Theme.of(context).scaffoldBackgroundColor;
+    final background = SoferTokens.of(context).blocks
+        // The card the home screen is made of runs on under the clock.
+        ? KodLook.of(context).card
+        : Theme.of(context).scaffoldBackgroundColor;
     final dark =
         ThemeData.estimateBrightnessForColor(background) == Brightness.dark;
     final icons = dark ? Brightness.light : Brightness.dark;

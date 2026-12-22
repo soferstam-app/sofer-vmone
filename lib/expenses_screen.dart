@@ -6,6 +6,7 @@ import 'logic/expense_logic.dart';
 import 'models.dart';
 import 'storage_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/confirm.dart';
 import 'widgets/sofer_widgets.dart';
 import 'widgets/feedback.dart';
 import 'format.dart';
@@ -157,8 +158,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               onPressed: () => Navigator.pop(ctx),
               child: Text(context.l10n.cancel)),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(
-                backgroundColor: SoferTokens.of(ctx).danger),
+            style: dangerButtonStyle(ctx),
             onPressed: () {
               Navigator.pop(ctx);
               _softDelete(e);
@@ -228,7 +228,10 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
               ),
               Text(_totalExpenses.format(_currency),
                   style: TextStyle(
-                      fontFamily: t.numeralFamily, fontSize: 34, color: t.ink)),
+                      fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
+                      fontSize: 34,
+                      color: t.ink)),
             ],
           ),
         ),
@@ -261,6 +264,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     he: "אין עוד הוצאות רשומות", en: "No expenses recorded"),
                 style: TextStyle(
                     fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
                     fontSize: 19,
                     color: t.inkMuted)),
           ),
@@ -276,12 +280,14 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                     child: Text(group.title,
                         style: TextStyle(
                             fontFamily: t.numeralFamily,
+                            fontWeight: t.numeralWeight,
                             fontSize: 18,
                             color: t.ink)),
                   ),
                   Text(sum(of(group.kind)).format(_currency),
                       style: TextStyle(
                           fontFamily: t.numeralFamily,
+                          fontWeight: t.numeralWeight,
                           fontSize: 18,
                           color: t.accent)),
                 ],
@@ -306,39 +312,39 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
 
   Widget _ruledExpenseRow(Expense e) {
     final t = SoferTokens.of(context);
-    return InkWell(
+    return SoferListRow(
       onTap: () => _showAddOrEdit(e),
-      child: Container(
-        decoration:
-            BoxDecoration(border: Border(top: BorderSide(color: t.rule))),
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(context.l10n.expenseCategory(e.product),
-                      style: TextStyle(
-                          fontFamily: t.numeralFamily,
-                          fontSize: 16,
-                          color: t.ink)),
-                  const SizedBox(height: 2),
-                  Text(_allocationSummary(e),
-                      style: TextStyle(
-                          fontFamily: t.labelFamily,
-                          fontSize: 12,
-                          color: t.inkMuted)),
-                ],
-              ),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(context.l10n.expenseCategory(e.product),
+                    style: TextStyle(
+                        fontFamily: t.numeralFamily,
+                        fontWeight: t.numeralWeight,
+                        fontSize: 16,
+                        color: t.ink)),
+                const SizedBox(height: 2),
+                Text(_allocationSummary(e),
+                    style: TextStyle(
+                        fontFamily: t.labelFamily,
+                        fontSize: 12,
+                        color: t.inkMuted)),
+              ],
             ),
-            Text(formatMoney(e.amount, e.currency),
-                style: TextStyle(
-                    fontFamily: t.numeralFamily, fontSize: 19, color: t.ink)),
-          ],
-        ),
+          ),
+          Text(formatMoney(e.amount, e.currency),
+              style: TextStyle(
+                  fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
+                  fontSize: 19,
+                  color: t.ink)),
+        ],
       ),
     );
   }
@@ -362,9 +368,11 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         appBar: AppBar(
             title: Text(context.l10n.pick(he: "הוצאות", en: "Expenses"))),
         body: SoferPage(maxWidth: 760, child: _ruledLedger(unassigned)),
-        floatingActionButton: FloatingActionButton(
+        floatingActionButton: SoferAddButton(
           onPressed: () => _showAddOrEdit(),
-          child: const Icon(Icons.add),
+          label: SoferTokens.of(context).blocks
+              ? context.l10n.pick(he: 'הוצאה חדשה', en: 'New expense')
+              : null,
         ),
       );
     }
@@ -372,7 +380,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     return Scaffold(
       appBar: AppBar(
           title: Text(context.l10n.pick(he: "הוצאות", en: "Expenses")),
-          centerTitle: true),
+          centerTitle: !SoferTokens.of(context).blocks),
       body: Column(
         children: [
           Padding(

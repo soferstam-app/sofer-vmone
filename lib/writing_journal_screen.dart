@@ -16,6 +16,7 @@ import 'plan/plan_export.dart';
 import 'settings/writing_journal_settings_screen.dart';
 import 'storage_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/sofer_widgets.dart';
 import 'widgets/feedback.dart';
 
 class WritingJournalScreen extends StatefulWidget {
@@ -196,6 +197,7 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
   Widget _inlineEditor() => JournalInlineEditor(
         key: ValueKey(_editingKey),
         day: _editingDay!,
+        dayStart: _dayStart,
         entry: _editingEntry,
         projects: _editingEntry == null
             ? _projects.where((p) => !p.isClosed).toList()
@@ -413,7 +415,8 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
               // touch targets; the grid returns automatically when there is
               // genuinely enough measured text width.
               final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-              return constraints.maxWidth >= 760 * scale
+              return constraints.maxWidth >=
+                      (_settings.showHours ? 860 : 760) * scale
                   ? _wideTable(days)
                   : _dayCards(days);
             },
@@ -423,13 +426,22 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
     );
   }
 
+  /// On the card the two arrows keep to either side of the dates, also where
+  /// the dates need two lines.
+  List<Widget> _stepRow(List<Widget> parts) => SoferTokens.of(context).blocks
+      ? [Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: parts)]
+      : parts;
+
+  Widget _between(Widget dates) =>
+      SoferTokens.of(context).blocks ? Flexible(child: dates) : dates;
+
   Widget _periodHeader(List<DateTime> days, String parsha) {
     final t = SoferTokens.of(context);
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: t.paper,
-        border: Border(bottom: BorderSide(color: t.rule)),
+        color: t.blocks ? null : t.paper,
+        border: t.blocks ? null : Border(bottom: BorderSide(color: t.rule)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Wrap(
@@ -438,40 +450,40 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
         spacing: 8,
         runSpacing: 6,
         children: [
-          IconButton(
-            onPressed: _editingKey != null
-                ? null
-                : () =>
-                    setState(() => _anchor = CalendarDays.addDays(_anchor, -7)),
-            icon: Directionality.of(context) == TextDirection.rtl
-                ? const Icon(Icons.chevron_right)
-                : const Icon(Icons.chevron_left),
-          ),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${WritingJournalLogic.dateLabel(days.first, _settings.dateDisplay, english: context.l10n.isEnglish)} – '
-                '${WritingJournalLogic.dateLabel(days.last, _settings.dateDisplay, english: context.l10n.isEnglish)}',
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-              if (_settings.showParsha && parsha.isNotEmpty)
+          ..._stepRow([
+            IconButton(
+              onPressed: _editingKey != null
+                  ? null
+                  : () => setState(
+                      () => _anchor = CalendarDays.addDays(_anchor, -7)),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            _between(Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
                 Text(
-                  context.l10n.pick(he: 'פרשת $parsha', en: 'Parashat $parsha'),
-                  style: TextStyle(color: t.inkMuted),
+                  '${WritingJournalLogic.dateLabel(days.first, _settings.dateDisplay, english: context.l10n.isEnglish)} – '
+                  '${WritingJournalLogic.dateLabel(days.last, _settings.dateDisplay, english: context.l10n.isEnglish)}',
+                  textAlign: t.blocks ? TextAlign.center : null,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 16),
                 ),
-            ],
-          ),
-          IconButton(
-            onPressed: _editingKey != null
-                ? null
-                : () =>
-                    setState(() => _anchor = CalendarDays.addDays(_anchor, 7)),
-            icon: Directionality.of(context) == TextDirection.rtl
-                ? const Icon(Icons.chevron_left)
-                : const Icon(Icons.chevron_right),
-          ),
+                if (_settings.showParsha && parsha.isNotEmpty)
+                  Text(
+                    context.l10n
+                        .pick(he: 'פרשת $parsha', en: 'Parashat $parsha'),
+                    style: TextStyle(color: t.inkMuted),
+                  ),
+              ],
+            )),
+            IconButton(
+              onPressed: _editingKey != null
+                  ? null
+                  : () => setState(
+                      () => _anchor = CalendarDays.addDays(_anchor, 7)),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ]),
           TextButton(
             onPressed: _editingKey != null
                 ? null
@@ -497,12 +509,14 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
     final t = SoferTokens.of(context);
     final rows = <TableRow>[
       TableRow(
-        decoration: BoxDecoration(color: t.paper),
+        decoration: t.blocks ? null : BoxDecoration(color: t.paper),
         children: [
           _heading(context.l10n.pick(he: 'יום ותאריך', en: 'Day and date')),
           if (_settings.showProject)
             _heading(context.l10n.pick(he: 'פרויקט', en: 'Project')),
           _heading(context.l10n.pick(he: 'מה נכתב', en: 'Written')),
+          if (_settings.showHours)
+            _heading(context.l10n.pick(he: 'שעות', en: 'Hours', yi: 'שעות')),
           if (_settings.showTime)
             _heading(context.l10n.pick(he: 'זמן כתיבה', en: 'Writing time')),
           if (_settings.showNotes)
@@ -523,21 +537,28 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
             rows.add(_editorTableRow());
           }
         }
-        rows.add(_tableRow(day, null, firstForDay: false));
+        rows.add(_tableRow(day, null, firstForDay: false, whole: sessions));
         if (_editingKey == _rowKey(day, null)) rows.add(_editorTableRow());
       }
     }
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(12),
-      child: Table(
-        border: TableBorder.all(color: t.rule),
-        columnWidths: {
-          0: const FlexColumnWidth(1.5),
-          if (_settings.showProject) 1: const FlexColumnWidth(1.4),
-          (_settings.showProject ? 2 : 1): const FlexColumnWidth(3),
-        },
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        children: rows,
+      padding: EdgeInsets.all(t.blocks ? 0 : 12),
+      child: SoferSheet(
+        padding: EdgeInsets.zero,
+        child: Table(
+          border: TableBorder.all(
+              color: t.rule,
+              borderRadius: BorderRadius.circular(t.blocks ? 18 : 0)),
+          columnWidths: {
+            0: const FlexColumnWidth(1.5),
+            if (_settings.showProject) 1: const FlexColumnWidth(1.4),
+            (_settings.showProject ? 2 : 1): const FlexColumnWidth(3),
+            if (_settings.showHours)
+              (_settings.showProject ? 3 : 2): const FlexColumnWidth(1.5),
+          },
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          children: rows,
+        ),
       ),
     );
   }
@@ -546,13 +567,18 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
         _cell(''),
         if (_settings.showProject) _cell(''),
         _inlineEditor(),
+        if (_settings.showHours) _cell(''),
         if (_settings.showTime) _cell(''),
         if (_settings.showNotes) _cell(''),
       ]);
 
+  /// [whole] holds the entries of the day on its last row, which has nothing
+  /// of its own to say in these columns and so sums the day up.
   TableRow _tableRow(DateTime day, JournalEntry? session,
-      {required bool firstForDay}) {
+      {required bool firstForDay, List<JournalEntry> whole = const []}) {
     final project = session == null ? null : _projectFor(session.projectId);
+    final dayHours = WritingJournalLogic.hoursOfDay(whole);
+    final sums = _settings.showHours && dayHours.isKnown;
     return TableRow(children: [
       _cell(firstForDay ? _dayLabel(day) : ''),
       if (_settings.showProject) _cell(project?.name ?? ''),
@@ -562,10 +588,16 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
         onTap: () => _beginInline(day, session),
         accent: session == null,
       ),
+      if (_settings.showHours)
+        _cell(
+            session?.hours.label(context.l10n.pick, between: '\n') ??
+                dayHours.day(context.l10n.pick, between: '\n'),
+            strong: sums),
       if (_settings.showTime)
-        _cell(session == null
-            ? ''
-            : session.durationLabel(english: context.l10n.isEnglish)),
+        _cell(
+            session?.durationLabel(english: context.l10n.isEnglish) ??
+                (sums ? _workOfDay(whole) : ''),
+            strong: sums),
       if (_settings.showNotes)
         _cell(session?.notes ?? '', onTap: () => _beginInline(day, session)),
     ]);
@@ -576,7 +608,17 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
         child: Text(text, style: const TextStyle(fontWeight: FontWeight.bold)),
       );
 
-  Widget _cell(String text, {VoidCallback? onTap, bool accent = false}) {
+  String _workOfDay(List<JournalEntry> entries) {
+    final work = WritingJournalLogic.durationText(
+        WritingJournalLogic.workOfDay(entries),
+        recorded: true,
+        english: context.l10n.isEnglish);
+    return context.l10n
+        .pick(he: 'סה״כ $work', en: 'Total $work', yi: 'סך־הכּל $work');
+  }
+
+  Widget _cell(String text,
+      {VoidCallback? onTap, bool accent = false, bool strong = false}) {
     final child = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
       child: Text(
@@ -585,7 +627,9 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
             ? TextStyle(
                 color: SoferTokens.of(context).accent,
                 fontWeight: FontWeight.w600)
-            : null,
+            : strong
+                ? const TextStyle(fontWeight: FontWeight.w600)
+                : null,
       ),
     );
     return onTap == null ? child : InkWell(onTap: onTap, child: child);
@@ -608,6 +652,11 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
                   Text(_dayLabel(day),
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 16)),
+                  if (_daySummary(sessions) case final summary?) ...[
+                    const SizedBox(height: 3),
+                    Text(summary,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ],
                   const SizedBox(height: 6),
                   if (sessions.isEmpty)
                     Text(
@@ -641,10 +690,22 @@ class _WritingJournalScreenState extends State<WritingJournalScreen> {
         },
       );
 
+  /// The day in one line, where there is no table to sum it up in.
+  String? _daySummary(List<JournalEntry> entries) {
+    final hours = WritingJournalLogic.hoursOfDay(entries);
+    if (!_settings.showHours || !hours.isKnown) return null;
+    return [
+      hours.day(context.l10n.pick),
+      if (_settings.showTime) _workOfDay(entries),
+    ].join(' · ');
+  }
+
   Widget _sessionTile(DateTime day, JournalEntry session) {
     final project = _projectFor(session.projectId);
     final detail = <String>[
       if (_settings.showProject && project != null) project.name,
+      if (_settings.showHours && session.hours.isKnown)
+        session.hours.label(context.l10n.pick),
       if (_settings.showTime)
         session.durationLabel(english: context.l10n.isEnglish),
       if (_settings.showNotes && session.notes.isNotEmpty) session.notes,

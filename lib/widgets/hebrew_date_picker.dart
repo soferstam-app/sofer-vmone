@@ -5,6 +5,8 @@ import 'package:kosher_dart/kosher_dart.dart';
 
 import '../hebrew_utils.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/app_theme.dart';
+import 'sofer_widgets.dart';
 
 Future<DateTime?> showHebrewDatePicker(BuildContext context,
     {required DateTime initialDate, bool monthOnly = false}) {
@@ -38,8 +40,9 @@ Future<DateTime?> showHebrewDatePicker(BuildContext context,
                 he: 'בחר תאריך עברי',
                 en: 'Choose a Hebrew date',
                 yi: 'קלײַבט אַ ייִדישן דאַטע')),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          DropdownButton<int>(
+        content: _parts(context, [
+          SoferPickerField(
+              child: DropdownButton<int>(
             value: year,
             items: [
               for (var y = firstYear; y <= firstYear + 20; y++)
@@ -53,8 +56,9 @@ Future<DateTime?> showHebrewDatePicker(BuildContext context,
               setState(() => changeMonth(value,
                   !probe.isJewishLeapYear() && month == 13 ? 12 : month));
             },
-          ),
-          DropdownButton<int>(
+          )),
+          SoferPickerField(
+              child: DropdownButton<int>(
             value: month,
             items: [
               for (final m in months)
@@ -72,9 +76,10 @@ Future<DateTime?> showHebrewDatePicker(BuildContext context,
             onChanged: (value) {
               if (value != null) setState(() => changeMonth(year, value));
             },
-          ),
+          )),
           if (!monthOnly)
-            DropdownButton<int>(
+            SoferPickerField(
+                child: DropdownButton<int>(
               value: day,
               items: [
                 for (var d = 1; d <= selected.getDaysInJewishMonth(); d++)
@@ -88,7 +93,7 @@ Future<DateTime?> showHebrewDatePicker(BuildContext context,
                   setState(() => selected.setJewishDayOfMonth(value));
                 }
               },
-            ),
+            )),
         ]),
         actions: [
           TextButton(
@@ -109,3 +114,13 @@ Future<DateTime?> showHebrewDatePicker(BuildContext context,
     }),
   );
 }
+
+/// Day, month and year stand side by side on the card, as they are read.
+Widget _parts(BuildContext context, List<Widget> fields) =>
+    SoferTokens.of(context).blocks
+        ? Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: fields.reversed.toList())
+        : Column(mainAxisSize: MainAxisSize.min, children: fields);

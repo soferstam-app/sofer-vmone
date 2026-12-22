@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 
+import '../widgets/sofer_widgets.dart';
+import '../theme/app_theme.dart';
 import '../home/voice_feedback.dart';
 import '../l10n/app_localizations.dart';
 import '../logic/voice_commands.dart';
@@ -193,8 +195,8 @@ class _VoiceCommandsScreenState extends State<VoiceCommandsScreen>
         en: 'Delete the voice examples for “$phrase”?',
         yi: 'אויסמעקן די קול־ביישפּילן פֿון ״$phrase״?',
       ),
-      confirmLabel: l10n.pick(
-          he: 'אפס דוגמאות', en: 'Reset examples', yi: 'מעקט אויס'),
+      confirmLabel:
+          l10n.pick(he: 'אפס דוגמאות', en: 'Reset examples', yi: 'מעקט אויס'),
       danger: true,
     );
     if (!confirmed || !mounted) return;
@@ -287,7 +289,8 @@ class _VoiceCommandsScreenState extends State<VoiceCommandsScreen>
               final near = heard.near;
               if (heard.command == null && near != null && mounted) {
                 // The same answer the timer gives, so it can be tried here.
-                setState(() => _result = voiceNearMissMessage(context.l10n, near));
+                setState(
+                    () => _result = voiceNearMissMessage(context.l10n, near));
               }
               return heard;
             })
@@ -449,7 +452,8 @@ class _VoiceCommandsScreenState extends State<VoiceCommandsScreen>
               he: '$count מתוך 3 · רשות',
               en: '$count of 3 · optional',
               yi: '$count פֿון 3 · ברירה')
-          : l10n.pick(he: '$count מתוך 3', en: '$count of 3', yi: '$count פֿון 3')),
+          : l10n.pick(
+              he: '$count מתוך 3', en: '$count of 3', yi: '$count פֿון 3')),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -581,7 +585,7 @@ class _VoiceCommandsScreenState extends State<VoiceCommandsScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: 32),
+        if (!SoferTokens.of(context).blocks) const Divider(height: 32),
         Row(
           children: [
             Expanded(
@@ -595,8 +599,8 @@ class _VoiceCommandsScreenState extends State<VoiceCommandsScreen>
             ),
             TextButton(
               onPressed: _log.isEmpty || _locked ? null : _clearLog,
-              child: Text(l10n.pick(
-                  he: 'נקה יומן', en: 'Clear log', yi: 'מעקט אויס')),
+              child: Text(
+                  l10n.pick(he: 'נקה יומן', en: 'Clear log', yi: 'מעקט אויס')),
             ),
           ],
         ),
@@ -659,103 +663,117 @@ class _VoiceCommandsScreenState extends State<VoiceCommandsScreen>
               he: 'פקודות קוליות (ניסוי)',
               en: 'Voice commands (experimental)',
               yi: 'קול־באַפֿעלן (פּרוּוו)'))),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text(voiceModelIncluded
-              ? l10n.pick(
-                  he: 'המודל העברי עובד במכשיר. אפשר לבדוק פקודה מיד. להפעלה בטיימר הקליטו שלוש דוגמאות לכל אחת משלוש הפקודות הראשונות.',
-                  en: 'The Hebrew model runs on this device. You can test a command now. Record three examples of each of the first three phrases to use commands on the timer.',
-                  yi: 'דער העברעישער מאָדעל אַרבעט אויפֿן מכשיר. מען קען גלײַך פּרובירן אַ באַפֿעל. כּדי צו ניצן באַפֿעלן בײַם טײַמער, נעמט אויף דרײַ ביישפּילן פֿון יעדן פֿון די ערשטע דרײַ זאַצן.')
-              : l10n.pick(
-                  he: 'הקליטו שלוש דוגמאות לכל אחת משלוש הפקודות הראשונות, ואז בדקו את הזיהוי. '
-                      'דוגמאות הקול והזיהוי נשארים במכשיר.',
-                  en: 'Record three examples of each of the first three phrases, then try recognition. '
-                      'Voice samples and recognition stay on this device.',
-                  yi: 'נעמט אויף דרײַ ביישפּילן פֿון יעדן פֿון די ערשטע דרײַ זאַצן, און דערנאָך פּרובירט די דערקענונג. '
-                      'די קול־ביישפּילן און די דערקענונג בלײַבן אויפֿן מכשיר.')),
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(l10n.pick(
-              he: 'כל פקודה בטיימר נענית בצליל ובשורה בראש המסך: צלילים עולים להתחלת כתיבה, צלצול אחד לשורה, צלילים יורדים להפסקה, ושני צלילים נמוכים לביטול. צליל נמוך אומר שהפקודה נשמעה ולא בוצעה, וצליל רך אחד מבקש לומר אותה שוב. סמל המיקרופון בראש מסך הבית מראה אם התוכנה מקשיבה. באנדרואיד המסך נשאר דולק כל עוד הפקודות פעילות.',
-              en: 'Every command on the timer is answered with a sound and a line at the top of the screen: rising notes to start writing, one bell for a line, falling notes for a break, and two low notes for undo. A low tone means the command was heard and not carried out, and one soft note asks you to say it again. The microphone icon at the top of the home screen shows whether the app is listening. On Android the screen stays on while commands are on.',
-              yi: 'יעדער באַפֿעל בײַם טײַמער באַקומט אַ ענטפֿער מיט אַ קלאַנג און אַ שורה אויבן אויפֿן עקראַן: אַרויפֿגייענדיקע טענער צום אָנהייבן שרײַבן, איין גלעקל פֿאַר אַ שורה, אַראָפּגייענדיקע טענער פֿאַר אַ הפּסקה, און צוויי נידעריקע טענער פֿאַר בטל מאַכן. אַ נידעריקער טאָן מיינט אַז מען האָט געהערט דעם באַפֿעל און נישט דורכגעפֿירט, און איין ווייכער טאָן בעט אים צו זאָגן נאָכאַמאָל. דער מיקראָפֿאָן־צייכן אויבן אויפֿן הויפּט־עקראַן ווײַזט צי די אַפּ הערט זיך צו. אויף אַנדרויד בלײַבט דער עקראַן אָנגעצונדן ווען די באַפֿעלן זענען אָן.',
-            )),
-          ),
-          if (_result case final result?)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Semantics(liveRegion: true, child: Text(result)),
-            ),
-          if (profile == null && _result == null)
-            const Center(child: CircularProgressIndicator()),
-          if (profile != null) ...[
-            if (_chooseInput)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: _inputPicker(),
-              ),
-            for (final command in VoiceCommand.core)
-              _commandTile(profile, command),
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                l10n.pick(
-                  he: 'פקודות נוספות (רשות)',
-                  en: 'More commands (optional)',
-                  yi: 'נאָך באַפֿעלן (ברירה)',
-                ),
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ),
-            Text(voiceModelIncluded
-                ? l10n.pick(
-                    he: '״${VoiceCommand.resume.phrase}״ מחזירה מהפסקה. ״${VoiceCommand.undo.phrase}״ מבטלת בתוך דקה את הפעולה הקולית האחרונה. המודל העברי מזהה אותן גם בלי הקלטות. דוגמאות משפרות את הזיהוי בקולכם.',
-                    en: '“${VoiceCommand.resume.phrase}” returns from a break. “${VoiceCommand.undo.phrase}” undoes the last voice action within a minute. The Hebrew model recognizes both with no recordings; examples improve recognition of your voice.',
-                    yi: '״${VoiceCommand.resume.phrase}״ ברענגט צוריק פֿון אַ הפּסקה. ״${VoiceCommand.undo.phrase}״ מאַכט בטל די לעצטע קול־פּעולה אין משך פֿון אַ מינוט. דער העברעישער מאָדעל דערקענט זיי אויך אָן אויפֿנאַמעס; ביישפּילן פֿאַרבעסערן די דערקענונג פֿון אײַער קול.',
-                  )
-                : l10n.pick(
-                    he: '״${VoiceCommand.resume.phrase}״ מחזירה מהפסקה. ״${VoiceCommand.undo.phrase}״ מבטלת בתוך דקה את הפעולה הקולית האחרונה. כל אחת פועלת אחרי שלוש דוגמאות.',
-                    en: '“${VoiceCommand.resume.phrase}” returns from a break. “${VoiceCommand.undo.phrase}” undoes the last voice action within a minute. Each works once it has three examples.',
-                    yi: '״${VoiceCommand.resume.phrase}״ ברענגט צוריק פֿון אַ הפּסקה. ״${VoiceCommand.undo.phrase}״ מאַכט בטל די לעצטע קול־פּעולה אין משך פֿון אַ מינוט. יעדער אַרבעט נאָך דרײַ ביישפּילן.',
-                  )),
-            for (final command in VoiceCommand.values.where((c) => c.optional))
-              _commandTile(profile, command),
-            FilledButton.tonalIcon(
-              onPressed: !_locked && (profile.ready || voiceModelIncluded)
-                  ? () => _capture()
-                  : null,
-              icon: const Icon(Icons.hearing),
-              label: Text(l10n.pick(
-                  he: 'בדוק פקודה',
-                  en: 'Test a command',
-                  yi: 'פּרובירט אַ באַפֿעל')),
-            ),
-            SwitchListTile(
-              value: profile.enabled,
-              onChanged: !_locked && profile.ready
-                  ? (value) => _changeProfile(profile.withEnabled(value))
-                  : null,
-              title: Text(l10n.pick(
-                  he: 'הפעל פקודות במסך הטיימר',
-                  en: 'Enable on the timer screen',
-                  yi: 'ניצט באַפֿעלן אויפֿן טײַמער־עקראַן')),
-            ),
-            TextButton(
-              onPressed: !_locked &&
-                      profile.samples.values
-                          .any((samples) => samples.isNotEmpty)
-                  ? () => _changeProfile(VoiceCommandProfile.empty)
-                  : null,
-              child: Text(l10n.pick(
-                  he: 'מחק את דוגמאות הקול',
-                  en: 'Delete voice samples',
-                  yi: 'מעקט אויס אַלע קול־ביישפּילן')),
-            ),
-            _logSection(),
-          ],
-        ],
-      ),
+      body: SoferPage(
+          maxWidth: SoferTokens.of(context).blocks ? 760 : double.infinity,
+          child: ListView(
+            padding: SoferTokens.of(context).blocks
+                ? const EdgeInsets.symmetric(vertical: 8)
+                : const EdgeInsets.all(16),
+            children: soferGroups(
+                context,
+                [
+                  Text(voiceModelIncluded
+                      ? l10n.pick(
+                          he: 'המודל העברי עובד במכשיר. אפשר לבדוק פקודה מיד. להפעלה בטיימר הקליטו שלוש דוגמאות לכל אחת משלוש הפקודות הראשונות.',
+                          en: 'The Hebrew model runs on this device. You can test a command now. Record three examples of each of the first three phrases to use commands on the timer.',
+                          yi: 'דער העברעישער מאָדעל אַרבעט אויפֿן מכשיר. מען קען גלײַך פּרובירן אַ באַפֿעל. כּדי צו ניצן באַפֿעלן בײַם טײַמער, נעמט אויף דרײַ ביישפּילן פֿון יעדן פֿון די ערשטע דרײַ זאַצן.')
+                      : l10n.pick(
+                          he: 'הקליטו שלוש דוגמאות לכל אחת משלוש הפקודות הראשונות, ואז בדקו את הזיהוי. '
+                              'דוגמאות הקול והזיהוי נשארים במכשיר.',
+                          en: 'Record three examples of each of the first three phrases, then try recognition. '
+                              'Voice samples and recognition stay on this device.',
+                          yi: 'נעמט אויף דרײַ ביישפּילן פֿון יעדן פֿון די ערשטע דרײַ זאַצן, און דערנאָך פּרובירט די דערקענונג. '
+                              'די קול־ביישפּילן און די דערקענונג בלײַבן אויפֿן מכשיר.')),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(l10n.pick(
+                      he: 'כל פקודה בטיימר נענית בצליל ובשורה בראש המסך: צלילים עולים להתחלת כתיבה, צלצול אחד לשורה, צלילים יורדים להפסקה, ושני צלילים נמוכים לביטול. צליל נמוך אומר שהפקודה נשמעה ולא בוצעה, וצליל רך אחד מבקש לומר אותה שוב. סמל המיקרופון בראש מסך הבית מראה אם התוכנה מקשיבה. באנדרואיד המסך נשאר דולק כל עוד הפקודות פעילות.',
+                      en: 'Every command on the timer is answered with a sound and a line at the top of the screen: rising notes to start writing, one bell for a line, falling notes for a break, and two low notes for undo. A low tone means the command was heard and not carried out, and one soft note asks you to say it again. The microphone icon at the top of the home screen shows whether the app is listening. On Android the screen stays on while commands are on.',
+                      yi: 'יעדער באַפֿעל בײַם טײַמער באַקומט אַ ענטפֿער מיט אַ קלאַנג און אַ שורה אויבן אויפֿן עקראַן: אַרויפֿגייענדיקע טענער צום אָנהייבן שרײַבן, איין גלעקל פֿאַר אַ שורה, אַראָפּגייענדיקע טענער פֿאַר אַ הפּסקה, און צוויי נידעריקע טענער פֿאַר בטל מאַכן. אַ נידעריקער טאָן מיינט אַז מען האָט געהערט דעם באַפֿעל און נישט דורכגעפֿירט, און איין ווייכער טאָן בעט אים צו זאָגן נאָכאַמאָל. דער מיקראָפֿאָן־צייכן אויבן אויפֿן הויפּט־עקראַן ווײַזט צי די אַפּ הערט זיך צו. אויף אַנדרויד בלײַבט דער עקראַן אָנגעצונדן ווען די באַפֿעלן זענען אָן.',
+                    )),
+                  ),
+                  if (_result case final result?)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Semantics(liveRegion: true, child: Text(result)),
+                    ),
+                  if (SoferTokens.of(context).blocks) const Divider(),
+                  if (profile == null && _result == null)
+                    const Center(child: CircularProgressIndicator()),
+                  if (profile != null) ...[
+                    if (_chooseInput)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: _inputPicker(),
+                      ),
+                    for (final command in VoiceCommand.core)
+                      _commandTile(profile, command),
+                    if (SoferTokens.of(context).blocks) const Divider(),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        l10n.pick(
+                          he: 'פקודות נוספות (רשות)',
+                          en: 'More commands (optional)',
+                          yi: 'נאָך באַפֿעלן (ברירה)',
+                        ),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                    Text(voiceModelIncluded
+                        ? l10n.pick(
+                            he: '״${VoiceCommand.resume.phrase}״ מחזירה מהפסקה. ״${VoiceCommand.undo.phrase}״ מבטלת בתוך דקה את הפעולה הקולית האחרונה. המודל העברי מזהה אותן גם בלי הקלטות. דוגמאות משפרות את הזיהוי בקולכם.',
+                            en: '“${VoiceCommand.resume.phrase}” returns from a break. “${VoiceCommand.undo.phrase}” undoes the last voice action within a minute. The Hebrew model recognizes both with no recordings; examples improve recognition of your voice.',
+                            yi: '״${VoiceCommand.resume.phrase}״ ברענגט צוריק פֿון אַ הפּסקה. ״${VoiceCommand.undo.phrase}״ מאַכט בטל די לעצטע קול־פּעולה אין משך פֿון אַ מינוט. דער העברעישער מאָדעל דערקענט זיי אויך אָן אויפֿנאַמעס; ביישפּילן פֿאַרבעסערן די דערקענונג פֿון אײַער קול.',
+                          )
+                        : l10n.pick(
+                            he: '״${VoiceCommand.resume.phrase}״ מחזירה מהפסקה. ״${VoiceCommand.undo.phrase}״ מבטלת בתוך דקה את הפעולה הקולית האחרונה. כל אחת פועלת אחרי שלוש דוגמאות.',
+                            en: '“${VoiceCommand.resume.phrase}” returns from a break. “${VoiceCommand.undo.phrase}” undoes the last voice action within a minute. Each works once it has three examples.',
+                            yi: '״${VoiceCommand.resume.phrase}״ ברענגט צוריק פֿון אַ הפּסקה. ״${VoiceCommand.undo.phrase}״ מאַכט בטל די לעצטע קול־פּעולה אין משך פֿון אַ מינוט. יעדער אַרבעט נאָך דרײַ ביישפּילן.',
+                          )),
+                    for (final command
+                        in VoiceCommand.values.where((c) => c.optional))
+                      _commandTile(profile, command),
+                    if (SoferTokens.of(context).blocks) const Divider(),
+                    FilledButton.tonalIcon(
+                      onPressed:
+                          !_locked && (profile.ready || voiceModelIncluded)
+                              ? () => _capture()
+                              : null,
+                      icon: const Icon(Icons.hearing),
+                      label: Text(l10n.pick(
+                          he: 'בדוק פקודה',
+                          en: 'Test a command',
+                          yi: 'פּרובירט אַ באַפֿעל')),
+                    ),
+                    SwitchListTile(
+                      value: profile.enabled,
+                      onChanged: !_locked && profile.ready
+                          ? (value) =>
+                              _changeProfile(profile.withEnabled(value))
+                          : null,
+                      title: Text(l10n.pick(
+                          he: 'הפעל פקודות במסך הטיימר',
+                          en: 'Enable on the timer screen',
+                          yi: 'ניצט באַפֿעלן אויפֿן טײַמער־עקראַן')),
+                    ),
+                    TextButton(
+                      onPressed: !_locked &&
+                              profile.samples.values
+                                  .any((samples) => samples.isNotEmpty)
+                          ? () => _changeProfile(VoiceCommandProfile.empty)
+                          : null,
+                      child: Text(l10n.pick(
+                          he: 'מחק את דוגמאות הקול',
+                          en: 'Delete voice samples',
+                          yi: 'מעקט אויס אַלע קול־ביישפּילן')),
+                    ),
+                    if (SoferTokens.of(context).blocks) const Divider(),
+                    _logSection(),
+                  ],
+                ],
+                padding: const EdgeInsets.all(16)),
+          )),
     );
   }
 }

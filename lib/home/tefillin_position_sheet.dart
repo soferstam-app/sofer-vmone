@@ -4,6 +4,8 @@ import '../hebrew_utils.dart';
 import '../logic/tefillin_position.dart';
 import '../logic/tefillin_units.dart';
 import '../theme/app_theme.dart';
+import '../theme/kod_look.dart';
+import '../widgets/kod_surface.dart';
 import '../l10n/app_localizations.dart';
 
 /// Moving about a tefillin commission without leaving the timer.
@@ -62,15 +64,22 @@ class TefillinPositionSheet extends StatelessWidget {
     return Directionality(
       textDirection: context.l10n.textDirection,
       child: Container(
-        decoration: BoxDecoration(
-          color: t.paper,
-          border: Border(top: BorderSide(color: t.ruleStrong, width: 2)),
-        ),
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 20),
+        decoration: t.blocks
+            ? BoxDecoration(
+                color: KodLook.of(context).paper,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(28)),
+              )
+            : BoxDecoration(
+                color: t.paper,
+                border: Border(top: BorderSide(color: t.ruleStrong, width: 2)),
+              ),
+        clipBehavior: t.blocks ? Clip.antiAlias : Clip.none,
         // A commission with several parshiyot stopped part way makes a longer
         // list than a short window can hold, and a list that runs off the
         // bottom edge hides exactly the entries the writer went looking for.
         child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,11 +87,17 @@ class TefillinPositionSheet extends StatelessWidget {
               Text(
                   context.l10n.pick(
                       he: 'מה אני כותב עכשיו', en: 'What am I writing now?'),
-                  style: TextStyle(
-                      fontFamily: t.labelFamily,
-                      fontSize: 12,
-                      letterSpacing: 1.4,
-                      color: t.inkMuted)),
+                  style: t.blocks
+                      ? TextStyle(
+                          fontFamily: t.labelFamily,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                          color: t.ink)
+                      : TextStyle(
+                          fontFamily: t.labelFamily,
+                          fontSize: 12,
+                          letterSpacing: 1.4,
+                          color: t.inkMuted)),
               const SizedBox(height: 10),
               _currentRow(context, t),
               const SizedBox(height: 14),
@@ -131,7 +146,7 @@ class TefillinPositionSheet extends StatelessWidget {
                           en: 'Completed writing is not shown here'),
                       style: TextStyle(
                           fontFamily: t.labelFamily,
-                          fontSize: 11,
+                          fontSize: t.blocks ? 13 : 11,
                           color: t.inkFaint)),
                 ],
               ),
@@ -146,15 +161,15 @@ class TefillinPositionSheet extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 6),
         child: Text(label,
             style: TextStyle(
-                fontFamily: t.labelFamily, fontSize: 11.5, color: t.inkFaint)),
+                fontFamily: t.labelFamily,
+                fontSize: t.blocks ? 15 : 11.5,
+                color: t.inkFaint)),
       );
 
   /// Where the writer is. Marked, and not tappable — it is not a destination.
-  Widget _currentRow(BuildContext context, SoferTokens t) => Container(
+  Widget _currentRow(BuildContext context, SoferTokens t) => KodHere(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          border: Border.all(color: t.accent, width: 1.4),
-        ),
+        border: 1.4,
         child: Row(
           children: [
             Container(
@@ -166,9 +181,13 @@ class TefillinPositionSheet extends StatelessWidget {
             ),
             Text(current.parshiyaName,
                 style: TextStyle(
-                    fontFamily: t.numeralFamily, fontSize: 17, color: t.ink)),
+                    fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
+                    fontSize: 17,
+                    color: t.ink)),
             const SizedBox(width: 10),
-            Column(
+            Expanded(
+                child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -181,11 +200,11 @@ class TefillinPositionSheet extends StatelessWidget {
                   Text(_started(context, currentStartedOn),
                       style: TextStyle(
                           fontFamily: t.labelFamily,
-                          fontSize: 11,
+                          fontSize: t.blocks ? 13 : 11,
                           color: t.inkFaint)),
               ],
-            ),
-            const Spacer(),
+            )),
+            const SizedBox(width: 8),
             // A parshiya not begun has not reached line one, and "line 0" is
             // a number no sofer counts. It says so in words instead.
             Text(
@@ -205,6 +224,7 @@ class TefillinPositionSheet extends StatelessWidget {
                           ),
                 style: TextStyle(
                     fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
                     fontSize: 14,
                     color: t.accent)),
           ],
@@ -230,47 +250,47 @@ class TefillinPositionSheet extends StatelessWidget {
     };
     final trailingColor = s.state == SlotState.stuck ? t.caution : t.inkFaint;
 
-    return InkWell(
+    return KodPick(
       onTap: () => onPick(s),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 11),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: t.rule)),
-        ),
-        child: Row(
-          children: [
-            const SizedBox(width: 17),
-            Text(TefillinUnits.names[s.parshiya - 1],
-                style: TextStyle(
-                    fontFamily: t.numeralFamily, fontSize: 16, color: t.ink)),
-            const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(where,
+      child: Row(
+        children: [
+          if (!t.blocks) const SizedBox(width: 17),
+          Text(TefillinUnits.names[s.parshiya - 1],
+              style: TextStyle(
+                  fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
+                  fontSize: 16,
+                  color: t.ink)),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(where,
+                  style: TextStyle(
+                      fontFamily: t.labelFamily,
+                      fontSize: 13,
+                      color: t.inkMuted)),
+              // Which job this actually is. A pair number alone identifies
+              // nothing a writer remembers.
+              if (s.startedOn != null)
+                Text(_started(context, s.startedOn),
                     style: TextStyle(
                         fontFamily: t.labelFamily,
-                        fontSize: 13,
-                        color: t.inkMuted)),
-                // Which job this actually is. A pair number alone identifies
-                // nothing a writer remembers.
-                if (s.startedOn != null)
-                  Text(_started(context, s.startedOn),
-                      style: TextStyle(
-                          fontFamily: t.labelFamily,
-                          fontSize: 11,
-                          color: t.inkFaint)),
-              ],
-            ),
-            const Spacer(),
-            Text(trailing,
-                style: TextStyle(
-                    fontFamily: t.labelFamily,
-                    fontSize: 12.5,
-                    color: trailingColor)),
-          ],
-        ),
+                        fontSize: t.blocks ? 13 : 11,
+                        color: t.inkFaint)),
+            ],
+          )),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(trailing,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                      fontFamily: t.labelFamily,
+                      fontSize: t.blocks ? 14.5 : 12.5,
+                      color: trailingColor))),
+        ],
       ),
     );
   }
@@ -334,6 +354,7 @@ class TefillinHero extends StatelessWidget {
                     position.parshiyaName,
                     style: TextStyle(
                       fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
                       fontSize: 46,
                       height: 1,
                       letterSpacing: -1,
@@ -354,6 +375,7 @@ class TefillinHero extends StatelessWidget {
                 ),
                 style: TextStyle(
                     fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
                     fontSize: 17,
                     color: t.inkMuted),
               ),
@@ -375,7 +397,9 @@ class TefillinHero extends StatelessWidget {
                 en: 'Started ${formatDisplayDate(startedOn!, useGregorianDates, english: true)}',
               ),
               style: TextStyle(
-                  fontFamily: t.labelFamily, fontSize: 12.5, color: t.inkFaint),
+                  fontFamily: t.labelFamily,
+                  fontSize: t.blocks ? 14.5 : 12.5,
+                  color: t.inkFaint),
             ),
           ],
         ],

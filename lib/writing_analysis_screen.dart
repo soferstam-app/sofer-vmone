@@ -343,19 +343,22 @@ class _WritingAnalysisScreenState extends State<WritingAnalysisScreen> {
                           onPressed: reset,
                           child: Text(t('איפוס מסננים', 'Reset filters')))
                     ]),
-                    Wrap(spacing: 6, children: [
-                      for (var day = 1; day <= 7; day++)
-                        FilterChip(
-                            label: Text(weekday(day)),
-                            selected: _weekdays.contains(day),
-                            onSelected: (selected) => setState(() {
-                                  if (selected) {
-                                    _weekdays.add(day);
-                                  } else {
-                                    _weekdays.remove(day);
-                                  }
-                                }))
-                    ]),
+                    Wrap(
+                        spacing: 6,
+                        runSpacing: SoferTokens.of(context).blocks ? 8 : 0,
+                        children: [
+                          for (var day = 1; day <= 7; day++)
+                            FilterChip(
+                                label: Text(weekday(day)),
+                                selected: _weekdays.contains(day),
+                                onSelected: (selected) => setState(() {
+                                      if (selected) {
+                                        _weekdays.add(day);
+                                      } else {
+                                        _weekdays.remove(day);
+                                      }
+                                    }))
+                        ]),
                     if (_hourFrom >= _hourTo)
                       Text(t(
                           'טווח השעות חוצה חצות; שעות זהות מייצגות יממה מלאה.',

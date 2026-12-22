@@ -83,6 +83,10 @@ class HomeSnapshot {
   final String? positionTitle;
   final bool wordEntry;
 
+  /// How many lines the unit being written has — the page, the mezuza, the
+  /// parshiya. Null when that is not known.
+  final int? unitLines;
+
   final String todayOutput;
   final String? hourlyRate;
   final String? doneOfTotal;
@@ -122,6 +126,7 @@ class HomeSnapshot {
     required this.positionUnit,
     this.positionTitle,
     this.wordEntry = false,
+    this.unitLines,
     required this.todayOutput,
     this.hourlyRate,
     this.doneOfTotal,

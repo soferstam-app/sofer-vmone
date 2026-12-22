@@ -136,7 +136,11 @@ class ScribeRoomRuntime {
   static Future<ScribeRoomRepository> repositoryForSettings() async {
     final existing = repository;
     if (existing != null) return existing;
-    final support = await getApplicationSupportDirectory();
+    // A demo keeps its records in memory; a room enabled from it must not
+    // reach the folder the writer's own app opens.
+    final support = StorageService.demoStore != null
+        ? await Directory.systemTemp.createTemp('sofer-demo-')
+        : await getApplicationSupportDirectory();
     return ScribeRoomRepository(
       Directory('${support.path}${Platform.pathSeparator}scribe_room'),
     );

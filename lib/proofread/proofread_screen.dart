@@ -170,17 +170,15 @@ class _ProofreadScreenState extends State<ProofreadScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_title)),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: SoferAddButton(
         onPressed: () => _edit(),
-        icon: const Icon(Icons.add),
-        label: Text(
-            context.l10n.pick(he: "הגהה חדשה", en: "New proofreading batch")),
+        label: context.l10n.pick(he: "הגהה חדשה", en: "New proofreading batch"),
       ),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : SoferPage(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
                 children: [
                   if (live.length > 1) _projectPicker(live),
                   _summary(board),
@@ -195,7 +193,9 @@ class _ProofreadScreenState extends State<ProofreadScreen> {
   }
 
   Widget _projectPicker(List<Project> live) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: SoferTokens.of(context).blocks
+            ? const EdgeInsets.fromLTRB(18, 0, 18, 14)
+            : const EdgeInsets.only(bottom: 14),
         child: DropdownButtonFormField<String?>(
           initialValue: _projectId,
           isExpanded: true,
@@ -240,7 +240,10 @@ class _ProofreadScreenState extends State<ProofreadScreen> {
           if (lines.isNotEmpty)
             Text(lines.join(' · '),
                 style: TextStyle(
-                    fontFamily: t.numeralFamily, fontSize: 19, color: t.ink)),
+                    fontFamily: t.numeralFamily,
+                    fontWeight: t.numeralWeight,
+                    fontSize: 19,
+                    color: t.ink)),
           if (late > 0) ...[
             const SizedBox(height: 6),
             Text(
@@ -322,6 +325,7 @@ class _ProofreadScreenState extends State<ProofreadScreen> {
                         : r.scope,
                     style: TextStyle(
                       fontFamily: t.numeralFamily,
+                      fontWeight: t.numeralWeight,
                       fontSize: 17,
                       color: r.scope.isEmpty ? t.inkMuted : t.ink,
                     ),
@@ -347,9 +351,7 @@ class _ProofreadScreenState extends State<ProofreadScreen> {
               const SizedBox(height: 10),
               SoferSecondaryButton(
                 _advanceLabel(context, r.stage),
-                icon: Directionality.of(context) == TextDirection.rtl
-                    ? Icons.arrow_back
-                    : Icons.arrow_forward,
+                icon: Icons.arrow_forward,
                 expand: true,
                 onPressed: () => _advance(r),
               ),
@@ -381,7 +383,10 @@ class _ProofreadScreenState extends State<ProofreadScreen> {
               context.l10n
                   .pick(he: "אין רשומות הגהה", en: "No proofreading records"),
               style: TextStyle(
-                  fontFamily: t.numeralFamily, fontSize: 20, color: t.ink)),
+                  fontFamily: t.numeralFamily,
+                  fontWeight: t.numeralWeight,
+                  fontSize: 20,
+                  color: t.ink)),
           const SizedBox(height: 8),
           Text(
             context.l10n.pick(

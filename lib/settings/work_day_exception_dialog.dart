@@ -4,6 +4,7 @@ import 'package:kosher_dart/kosher_dart.dart';
 import '../hebrew_utils.dart';
 import '../l10n/app_localizations.dart';
 import '../logic/hebrew_work_calendar.dart';
+import '../theme/app_theme.dart';
 
 typedef WorkDayExceptionChoice = ({DateTime date, WorkDayException exception});
 
@@ -210,7 +211,11 @@ class _WorkDayExceptionDialogState extends State<WorkDayExceptionDialog> {
                       label: Text(formatDisplayDate(_date, true,
                           english: context.l10n.isEnglish)))
                 else
-                  ..._hebrewFields(),
+                  for (final field in _hebrewFields())
+                    Padding(
+                        padding: EdgeInsets.only(
+                            top: SoferTokens.of(context).blocks ? 10 : 0),
+                        child: field),
                 const SizedBox(height: 8),
                 Text(
                     '${formatDisplayDate(_date, false, english: context.l10n.isEnglish)} · ${formatDisplayDate(_date, true, english: context.l10n.isEnglish)}'),
